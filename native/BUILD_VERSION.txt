@@ -1,2 +1,2 @@
-NEXUS 0.3.0
-Ten themed built-in parkour maps and expanded game roadmap.
+NEXUS 4.0.0
+Ten distinct themed parkour courses, collectible crystals, run timer and local personal records.
