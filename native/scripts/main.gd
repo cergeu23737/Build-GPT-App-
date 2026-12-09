@@ -1,6 +1,6 @@
 extends Node3D
 
-# NEXUS native runtime 0.1.0
+# NEXUS native runtime 0.3.0
 
 const ACCOUNTS_SCRIPT = preload("res://scripts/accounts.gd")
 const PORT := 24560
@@ -16,6 +16,7 @@ var started := false
 var elapsed := 0.0
 var platforms: Array[Dictionary] = []
 var checkpoint := Vector3(0, 0.9, 0)
+var active_finish_z := 19.0
 var room_members: Dictionary = {}
 var remote_players: Dictionary = {}
 var net_sync_timer := 0.0
@@ -621,11 +622,18 @@ func _refresh_world_list() -> void:
         return
     for child in world_list.get_children():
         child.queue_free()
-    var built_in := Button.new()
-    built_in.text = "▶  NEXUS OBBY · стандартная карта"
-    built_in.custom_minimum_size = Vector2(280, 48)
-    built_in.pressed.connect(_start_game)
-    world_list.add_child(built_in)
+    var built_in_maps := [
+        "🏙  Неоновый мегаполис", "❄  Ледяные вершины", "🌋  Ядро вулкана",
+        "☁  Небесные острова", "🍬  Конфетная долина", "🏜  Затерянный храм",
+        "🚀  Орбитальная станция", "🌴  Джунгли древних", "🌊  Подводный мир",
+        "⚙  Фабрика игрушек"
+    ]
+    for map_id in range(built_in_maps.size()):
+        var map_button := Button.new()
+        map_button.text = "▶  " + built_in_maps[map_id]
+        map_button.custom_minimum_size = Vector2(280, 48)
+        map_button.pressed.connect(func(): _start_builtin_map(map_id))
+        world_list.add_child(map_button)
     for key in world_library.keys():
         var world_name := str(key)
         var world_button := Button.new()
@@ -698,8 +706,44 @@ func _return_to_hub() -> void:
     hub_screen.show()
 
 func _start_game() -> void:
+    _start_builtin_map(0)
+
+func _start_builtin_map(map_id: int) -> void:
     _clear_world_geometry()
-    _build_obby_level()
+    var names := ["Неоновый мегаполис", "Ледяные вершины", "Ядро вулкана", "Небесные острова", "Конфетная долина", "Затерянный храм", "Орбитальная станция", "Джунгли древних", "Подводный мир", "Фабрика игрушек"]
+    var palettes := [Color("#38d9ff"), Color("#9de8ff"), Color("#ff7048"), Color("#a78bfa"), Color("#ff91c8"), Color("#d6a35d"), Color("#8b9cff"), Color("#69c982"), Color("#35c9c8"), Color("#f5c84c")]
+    var accent := palettes[clampi(map_id, 0, 9)]
+    var title := names[clampi(map_id, 0, 9)]
+    active_finish_z = 34.0
+    _platform("Старт", Vector3(0, -0.45, 0), Vector3(9, 0.8, 9), Color("#203b60"))
+    var offsets := [0.0, 2.7, -2.5, 2.5, -2.8, 2.8, -2.4, 2.4, 0.0, -2.0, 2.0, 0.0]
+    for i in range(offsets.size()):
+        var z := 4.0 + float(i) * 2.65
+        var y := 0.15 + float(i) * 0.16
+        var x := offsets[(i + map_id) % offsets.size()]
+        var kind := "static"
+        if i in [2, 7]:
+            kind = "moving"
+        elif i in [4, 9]:
+            kind = "vanish"
+        var label := "Чекпоинт %d" % i if i == 5 else "Платформа %d" % (i + 1)
+        var block_color := accent if i % 3 != 1 else Color("#f2f6ff")
+        _platform(label, Vector3(x, y, z), Vector3(2.8 if i % 3 == 0 else 2.1, 0.48, 2.2), block_color, kind)
+    _platform("Финишная площадка", Vector3(0, 2.2, active_finish_z), Vector3(5, 0.7, 5), Color("#ffd36c"))
+    # Large themed landmarks make every course recognizable from a distance.
+    for side in [-1.0, 1.0]:
+        var pillar_color := accent.darkened(0.22)
+        _platform("Декорация", Vector3(side * 7.0, 2.5, 12.0), Vector3(1.2, 5.0, 1.2), pillar_color)
+        _platform("Декорация", Vector3(side * 7.0, 2.5, 25.0), Vector3(1.2, 5.0, 1.2), pillar_color)
+    var portal := MeshInstance3D.new()
+    portal.name = "FinishPortal"
+    var ring := TorusMesh.new()
+    ring.inner_radius = 1.0
+    ring.outer_radius = 1.22
+    portal.mesh = ring
+    portal.position = Vector3(0, 4.0, active_finish_z)
+    portal.material_override = _mat(Color("#62f4d0"), 1.8)
+    add_child(portal)
     checkpoint = Vector3(0, 0.9, 0)
     player.global_position = checkpoint
     player.velocity = Vector3.ZERO
@@ -716,7 +760,7 @@ func _start_game() -> void:
     else:
         editor_button.hide()
     save_map_button.hide()
-    ui_status.text = "ты в игре · NEXUS Obby"
+    ui_status.text = "карта: %s · дойди до портала!" % title
 
 func _show_avatar_editor() -> void:
     hub_screen.hide()
@@ -1252,7 +1296,7 @@ func _physics_process(delta: float) -> void:
         player.global_position = checkpoint
         player.velocity = Vector3.ZERO
         velocity_y = 0
-    if player.global_position.z > 19 and player.global_position.y > 0.5:
+    if player.global_position.z > active_finish_z - 1.0 and player.global_position.y > 0.5:
         ui_status.text = "ФИНИШ! уровень пройден."
     if player.is_on_floor():
         for collision_index in range(player.get_slide_collision_count()):
