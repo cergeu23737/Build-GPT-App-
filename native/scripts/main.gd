@@ -30,6 +30,14 @@ var touch_right := false
 var ui_status: Label
 var fps_label: Label
 var fps_elapsed := 0.0
+var progress_label: Label
+var map_elapsed := 0.0
+var map_coins := 0
+var map_finished := false
+var active_map_name := ""
+var collectibles: Array[Area3D] = []
+var map_records: Dictionary = {}
+const RECORDS_PATH := "user://nexus_records.json"
 var chat_log: RichTextLabel
 var chat_input: LineEdit
 var target_input: LineEdit
@@ -68,6 +76,7 @@ const MAP_SAVE_PATH := "user://nexus_map.json"
 const WORLD_LIBRARY_PATH := "user://nexus_worlds.json"
 
 func _ready() -> void:
+    _load_map_records()
     _build_world()
     _build_player()
     _build_ui()
@@ -123,6 +132,10 @@ func _build_obby_level() -> void:
     add_child(portal)
 
 func _clear_world_geometry() -> void:
+    for collectible in collectibles:
+        if is_instance_valid(collectible):
+            collectible.queue_free()
+    collectibles.clear()
     for item in platforms.duplicate():
         var body: StaticBody3D = item.node
         if is_instance_valid(body):
@@ -267,6 +280,10 @@ func _build_ui() -> void:
     fps_label.position = Vector2(270, 17)
     fps_label.add_theme_font_size_override("font_size", 14)
     game_ui.add_child(fps_label)
+    progress_label = Label.new()
+    progress_label.position = Vector2(430, 17)
+    progress_label.add_theme_font_size_override("font_size", 14)
+    game_ui.add_child(progress_label)
 
     ui_status = Label.new()
     ui_status.position = Vector2(18, 46)
@@ -712,29 +729,61 @@ func _start_builtin_map(map_id: int) -> void:
     _clear_world_geometry()
     var names := ["Неоновый мегаполис", "Ледяные вершины", "Ядро вулкана", "Небесные острова", "Конфетная долина", "Затерянный храм", "Орбитальная станция", "Джунгли древних", "Подводный мир", "Фабрика игрушек"]
     var palettes := [Color("#38d9ff"), Color("#9de8ff"), Color("#ff7048"), Color("#a78bfa"), Color("#ff91c8"), Color("#d6a35d"), Color("#8b9cff"), Color("#69c982"), Color("#35c9c8"), Color("#f5c84c")]
-    var accent := palettes[clampi(map_id, 0, 9)]
-    var title := names[clampi(map_id, 0, 9)]
-    active_finish_z = 34.0
+    var layouts := [
+        [0.0, 2.8, 2.8, 0.0, -2.8, -2.8, 0.0, 2.8, 2.8, 0.0, -2.8, 0.0],
+        [0.0, -2.8, -2.8, -1.0, 1.8, 2.8, 1.0, -1.8, -2.8, -1.0, 1.8, 0.0],
+        [0.0, 0.0, 2.0, 3.0, 1.0, -1.5, -3.0, -2.0, 0.0, 2.0, 3.0, 0.0],
+        [0.0, 3.0, -3.0, 3.0, -3.0, 3.0, -3.0, 3.0, -3.0, 3.0, -3.0, 0.0],
+        [0.0, -2.0, 0.0, 2.0, 3.0, 1.0, -1.0, -3.0, -2.0, 0.0, 2.0, 0.0],
+        [0.0, 2.5, 2.5, 0.0, -2.5, -2.5, 0.0, 2.5, 2.5, 0.0, -2.5, 0.0],
+        [0.0, 0.0, 2.7, 2.7, 0.0, -2.7, -2.7, 0.0, 2.7, 2.7, 0.0, 0.0],
+        [0.0, -2.7, -1.0, 1.0, 2.7, 1.0, -1.0, -2.7, -1.0, 1.0, 2.7, 0.0],
+        [0.0, 2.0, 3.0, 2.0, 0.0, -2.0, -3.0, -2.0, 0.0, 2.0, 3.0, 0.0],
+        [0.0, -2.5, 2.5, -2.5, 2.5, -2.5, 2.5, -2.5, 2.5, -2.5, 2.5, 0.0]
+    ]
+    map_id = clampi(map_id, 0, 9)
+    var accent: Color = palettes[map_id]
+    active_map_name = names[map_id]
+    active_finish_z = 37.0
+    map_elapsed = 0.0
+    map_coins = 0
+    map_finished = false
     _platform("Старт", Vector3(0, -0.45, 0), Vector3(9, 0.8, 9), Color("#203b60"))
-    var offsets := [0.0, 2.7, -2.5, 2.5, -2.8, 2.8, -2.4, 2.4, 0.0, -2.0, 2.0, 0.0]
-    for i in range(offsets.size()):
-        var z := 4.0 + float(i) * 2.65
-        var y := 0.15 + float(i) * 0.16
-        var x := offsets[(i + map_id) % offsets.size()]
+    for i in range(12):
+        var z := 4.0 + float(i) * 2.75
+        var x := float(layouts[map_id][i])
+        var y := 0.12 + float(i) * 0.13
+        if map_id in [1, 3, 6]:
+            y += sin(float(i) * 0.9) * 0.28
+        elif map_id in [2, 5, 9]:
+            y += float(i % 3) * 0.18
         var kind := "static"
-        if i in [2, 7]:
+        if i in [2, 8] or (map_id == 3 and i in [1, 5, 9]):
             kind = "moving"
-        elif i in [4, 9]:
+        elif i in [4, 10] or (map_id == 4 and i in [2, 7]):
             kind = "vanish"
-        var label := "Чекпоинт %d" % i if i == 5 else "Платформа %d" % (i + 1)
+        var label := "Чекпоинт %d" % (i / 4 + 1) if i in [3, 7] else "Платформа %d" % (i + 1)
+        var width := 2.8 if i % 3 == 0 else 2.1
+        if map_id == 6:
+            width = 1.7
+        elif map_id == 4:
+            width = 2.5
         var block_color := accent if i % 3 != 1 else Color("#f2f6ff")
-        _platform(label, Vector3(x, y, z), Vector3(2.8 if i % 3 == 0 else 2.1, 0.48, 2.2), block_color, kind)
+        _platform(label, Vector3(x, y, z), Vector3(width, 0.48, 2.2), block_color, kind)
+        if i in [1, 3, 5, 7, 9, 11]:
+            _spawn_collectible(Vector3(x, y + 1.25, z))
     _platform("Финишная площадка", Vector3(0, 2.2, active_finish_z), Vector3(5, 0.7, 5), Color("#ffd36c"))
-    # Large themed landmarks make every course recognizable from a distance.
     for side in [-1.0, 1.0]:
         var pillar_color := accent.darkened(0.22)
-        _platform("Декорация", Vector3(side * 7.0, 2.5, 12.0), Vector3(1.2, 5.0, 1.2), pillar_color)
-        _platform("Декорация", Vector3(side * 7.0, 2.5, 25.0), Vector3(1.2, 5.0, 1.2), pillar_color)
+        if map_id in [0, 6, 9]:
+            _platform("Тематическая башня", Vector3(side * 7.0, 2.5, 12.0), Vector3(1.2, 5.0, 1.2), pillar_color)
+            _platform("Тематическая башня", Vector3(side * 7.0, 2.5, 25.0), Vector3(1.2, 5.0, 1.2), pillar_color)
+        elif map_id in [1, 2]:
+            _platform("Тематический утёс", Vector3(side * 7.0, 1.0, 18.0), Vector3(2.0, 8.0, 3.0), pillar_color)
+        elif map_id in [3, 8]:
+            _platform("Парящий монолит", Vector3(side * 6.0, 4.5, 19.0), Vector3(1.4, 1.4, 1.4), pillar_color)
+        else:
+            _platform("Тематическая декорация", Vector3(side * 7.0, 2.5, 19.0), Vector3(2.0, 3.5, 2.0), pillar_color)
     var portal := MeshInstance3D.new()
     portal.name = "FinishPortal"
     var ring := TorusMesh.new()
@@ -747,6 +796,7 @@ func _start_builtin_map(map_id: int) -> void:
     checkpoint = Vector3(0, 0.9, 0)
     player.global_position = checkpoint
     player.velocity = Vector3.ZERO
+    velocity_y = 0.0
     hub_screen.hide()
     avatar_screen.hide()
     worlds_screen.hide()
@@ -760,7 +810,73 @@ func _start_builtin_map(map_id: int) -> void:
     else:
         editor_button.hide()
     save_map_button.hide()
-    ui_status.text = "карта: %s · дойди до портала!" % title
+    ui_status.text = "карта: %s · собери кристаллы и доберись до портала!" % active_map_name
+    _update_progress_hud()
+
+func _spawn_collectible(position: Vector3) -> void:
+    var pickup := Area3D.new()
+    pickup.name = "Кристалл"
+    pickup.position = position
+    pickup.collision_layer = 0
+    pickup.collision_mask = 1
+    var mesh := MeshInstance3D.new()
+    var crystal := SphereMesh.new()
+    crystal.radius = 0.28
+    crystal.height = 0.62
+    mesh.mesh = crystal
+    mesh.material_override = _mat(Color("#ffe36e"), 1.5)
+    pickup.add_child(mesh)
+    var collision := CollisionShape3D.new()
+    var sphere := SphereShape3D.new()
+    sphere.radius = 0.72
+    collision.shape = sphere
+    pickup.add_child(collision)
+    pickup.body_entered.connect(func(body: Node3D):
+        if body == player:
+            map_coins += 1
+            pickup.queue_free()
+            collectibles.erase(pickup)
+            _update_progress_hud()
+            ui_status.text = "кристалл найден! всего: %d" % map_coins
+    )
+    add_child(pickup)
+    collectibles.append(pickup)
+
+func _update_progress_hud() -> void:
+    if progress_label:
+        progress_label.text = "◆ %d/6   ·   ⏱ %s" % [map_coins, _format_time(map_elapsed)]
+
+func _format_time(value: float) -> String:
+    var total := int(value)
+    return "%02d:%02d" % [total / 60, total % 60]
+
+func _load_map_records() -> void:
+    if not FileAccess.file_exists(RECORDS_PATH):
+        return
+    var file := FileAccess.open(RECORDS_PATH, FileAccess.READ)
+    if file == null:
+        return
+    var parsed = JSON.parse_string(file.get_as_text())
+    if parsed is Dictionary:
+        map_records = parsed
+
+func _save_map_record() -> void:
+    var previous := float(map_records.get(active_map_name, 0.0))
+    if previous <= 0.0 or map_elapsed < previous:
+        map_records[active_map_name] = map_elapsed
+        var file := FileAccess.open(RECORDS_PATH, FileAccess.WRITE)
+        if file:
+            file.store_string(JSON.stringify(map_records, "\t"))
+        ui_status.text = "новый личный рекорд на карте «%s»: %s" % [active_map_name, _format_time(map_elapsed)]
+    else:
+        ui_status.text = "финиш! время: %s · рекорд: %s" % [_format_time(map_elapsed), _format_time(previous)]
+
+func _finish_map() -> void:
+    if map_finished:
+        return
+    map_finished = true
+    _save_map_record()
+    _update_progress_hud()
 
 func _show_avatar_editor() -> void:
     hub_screen.hide()
@@ -1264,6 +1380,9 @@ func _physics_process(delta: float) -> void:
     if not started:
         return
     elapsed += delta
+    if not map_finished and not editor_mode:
+        map_elapsed += delta
+        _update_progress_hud()
     var input := Vector2(
         float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or touch_right) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or touch_left),
         float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or touch_back) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or touch_forward)
@@ -1297,7 +1416,7 @@ func _physics_process(delta: float) -> void:
         player.velocity = Vector3.ZERO
         velocity_y = 0
     if player.global_position.z > active_finish_z - 1.0 and player.global_position.y > 0.5:
-        ui_status.text = "ФИНИШ! уровень пройден."
+        _finish_map()
     if player.is_on_floor():
         for collision_index in range(player.get_slide_collision_count()):
             var floor_collision := player.get_slide_collision(collision_index)
@@ -1335,6 +1454,7 @@ func _process(delta: float) -> void:
         fps_elapsed = 0.0
         if fps_label:
             fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+        _update_progress_hud()
 
 func _refresh_chat(message: String) -> void:
     if chat_log:
