@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090f20">
+<title>NEXUS — AI Models Progress Experiment</title>
+<style>
+:root{color-scheme:dark;--bg:#080d1b;--panel:rgba(13,22,43,.88);--line:rgba(145,184,255,.2);--cyan:#64e5ff;--mint:#65f5bd;--text:#edf5ff;--muted:#9aacc8}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text);touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+#top{position:fixed;top:env(safe-area-inset-top,10px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.brand,.stats,.panel{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);box-shadow:0 12px 40px #0005;border-radius:16px}
+.brand{padding:10px 13px}.brand b{letter-spacing:.16em;font-size:15px}.brand small{display:block;color:var(--muted);font-size:9px;letter-spacing:.12em;margin-top:3px}
+.stats{padding:9px 12px;font-size:12px;color:var(--muted);text-align:right}.stats strong{color:var(--mint)}
+#menu{position:fixed;right:12px;top:90px;display:flex;flex-direction:column;gap:7px}
+button{border:1px solid var(--line);background:rgba(14,27,51,.9);color:var(--text);padding:10px 13px;border-radius:12px;font-weight:650;font-size:12px;backdrop-filter:blur(10px)}
+button:active{transform:scale(.97);border-color:var(--cyan)}
+#hint{position:fixed;top:90px;left:12px;color:#c3d5f1;background:#0d162bcc;border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:11px;max-width:180px;pointer-events:none}
+#controls{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 22px;pointer-events:none}
+#stick{width:118px;height:118px;border-radius:50%;background:#b4d9ff18;border:1px solid #b4d9ff55;position:relative;pointer-events:auto;touch-action:none}
+#knob{width:48px;height:48px;position:absolute;left:34px;top:34px;border-radius:50%;background:#b7eaffaa;border:1px solid #e6faff}
+#jump{width:76px;height:76px;border-radius:50%;background:linear-gradient(145deg,#57dfff,#5c8bff);color:#061226;border:0;font-size:13px;pointer-events:auto;box-shadow:0 8px 30px #348dff55}
+#toast{position:fixed;left:50%;bottom:155px;transform:translateX(-50%);background:#101d35eF;border:1px solid var(--line);padding:10px 15px;border-radius:12px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#modal{position:fixed;inset:0;background:#050914c9;display:flex;align-items:center;justify-content:center;padding:22px;z-index:5}
+#card{width:min(420px,100%);padding:22px;background:#101a30;border:1px solid #4b719e66;border-radius:22px;box-shadow:0 24px 80px #0009}
+#card h1{margin:0 0 6px;letter-spacing:.16em;font-size:27px}#card p{color:var(--muted);font-size:13px;line-height:1.5}
+input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#080f20;color:white;font-size:16px;margin:8px 0 12px}
+.primary{width:100%;background:linear-gradient(100deg,#5de4ff,#6bf0c2);color:#071321;border:0;padding:14px}
+#chat{position:fixed;right:12px;top:210px;width:min(245px,calc(100vw - 24px));display:none;padding:12px}
+#chat h3{margin:0 0 8px;font-size:13px}#messages{height:125px;overflow:auto;font-size:11px;color:#c9d9ef;line-height:1.5;touch-action:pan-y}#chat form{display:flex;gap:5px}#chat input{font-size:12px;min-width:0;padding:8px;margin:6px 0 0}#chat button{margin-top:6px;padding:8px}
+#footer{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:9px;color:#91a5c5;pointer-events:none}
+@media(min-width:800px){#controls{max-width:900px;margin:auto}#hint{max-width:230px;font-size:12px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="top"><div class="brand"><b>NEXUS</b><small>AI MODELS PROGRESS EXPERIMENT</small></div><div class="stats"><div>ИГРОК: <strong id="playerName">GUEST</strong></div><div>ЧЕКПОИНТ: <strong id="cp">01</strong></div></div></div>
+<div id="hint">пройди паркур и доберись до портала</div>
+<div id="menu"><button id="chatToggle">ЧАТ · 0</button><button id="reset">↻ ЗАНОВО</button></div>
+<div id="chat" class="panel"><h3>КОМНАТА · LOCAL LOBBY</h3><div id="messages">ты в локальной комнате. это автономный демо-чат на устройстве.</div><form id="chatForm"><input id="chatInput" maxlength="90" placeholder="сообщение…"><button>↗</button></form></div>
+<div id="controls"><div id="stick"><div id="knob"></div></div><button id="jump">JUMP</button></div>
+<div id="toast"></div><div id="footer">MOBILE WEBGL BUILD · NEXUS 0.2 · TOUCH READY</div>
+<div id="modal"><div id="card"><h1>NEXUS</h1><p>локальная 3D-игровая площадка. создай профиль и попробуй первый режим — OBBy.</p><label for="nickname" style="font-size:11px;color:#a9bedc">ИМЯ ИГРОКА</label><input id="nickname" maxlength="16" placeholder="например, kot2010"><button class="primary" id="start">ВОЙТИ В ИГРУ</button><p style="font-size:10px">профиль хранится локально в браузере. аккаунт не требует регистрации в интернете.</p></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const root=document.querySelector('#game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x080f22);scene.fog=new THREE.Fog(0x080f22,25,75);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9bcaff,0x18213b,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-8,15,10);sun.castShadow=true;scene.add(sun);
+const mats={base:new THREE.MeshStandardMaterial({color:0x182b4d,roughness:.7}),blue:new THREE.MeshStandardMaterial({color:0x2584c8,emissive:0x082c55}),mint:new THREE.MeshStandardMaterial({color:0x28dca9,emissive:0x075d48}),orange:new THREE.MeshStandardMaterial({color:0xff805e,emissive:0x5c1b12}),violet:new THREE.MeshStandardMaterial({color:0x9974ff,emissive:0x29145d}),gold:new THREE.MeshStandardMaterial({color:0xffd36c,emissive:0x65400a})};
+const geo=new THREE.BoxGeometry(1,1,1);
+function box(name,x,y,z,sx,sy,sz,mat,kind='static'){const o=new THREE.Mesh(geo,mat);o.name=name;o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;scene.add(o);platforms.push({o,kind,base:o.position.clone(),scale:o.scale.clone(),phase:platforms.length*.83,hidden:0});return o}
+const platforms=[];
+box('island',0,0,-.4,8,8,.8,mats.base);
+box('step-1',0,5,.05,2.4,2,.45,mats.mint);
+box('moving-1',2.8,8,.35,2,2,.45,mats.blue,'moving');
+box('vanish-1',0,11,.7,2,2,.45,mats.orange,'vanish');
+box('moving-2',-2.8,14,1.0,2,2,.45,mats.violet,'moving');
+box('checkpoint-2',0,17,1.15,2.5,2.5,.5,mats.mint);
+box('step-3',2.8,20,1.55,2,2,.45,mats.gold);
+box('finish',0,23,1.9,3.2,3,.5,mats.mint);
+const portal=new THREE.Mesh(new THREE.TorusGeometry(1.15,.13,12,40),new THREE.MeshStandardMaterial({color:0x66f4d1,emissive:0x16a987,emissiveIntensity:2}));
+portal.position.set(0,24,3.25);scene.add(portal);
+for(let i=0;i<38;i++){const s=new THREE.Mesh(new THREE.IcosahedronGeometry(.12+Math.random()*.15,0),new THREE.MeshStandardMaterial({color:i%2?0x368dff:0x65f5bd,emissive:0x163c78}));s.position.set((Math.random()-.5)*34,Math.random()*32-2,2+Math.random()*12);scene.add(s)}
+const player=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.65,4,8),new THREE.MeshStandardMaterial({color:0x62e5ff,roughness:.35,metalness:.2}));body.position.y=.55;body.castShadow=true;player.add(body);const visor=new THREE.Mesh(new THREE.BoxGeometry(.42,.13,.08),new THREE.MeshStandardMaterial({color:0x102342,metalness:.5,roughness:.2}));visor.position.set(0,.72,.29);player.add(visor);scene.add(player);
+let spawn=new THREE.Vector3(0,0,.2),vel=0,onGround=false,checkpoint=1,started=false,won=false,elapsed=0;
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space')jump()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let joy={x:0,y:0};const stick=document.querySelector('#stick'),knob=document.querySelector('#knob');let pointer=null;
+stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveJoy(e)});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveJoy(e)});
+function moveJoy(e){const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),k=Math.min(1,len/43);joy.x=dx/(len||1)*k;joy.y=dy/(len||1)*k;knob.style.transform=`translate(${joy.x*34}px,${joy.y*34}px)`}
+function releaseJoy(e){if(e.pointerId===pointer){pointer=null;joy={x:0,y:0};knob.style.transform=''}}
+stick.addEventListener('pointerup',releaseJoy);stick.addEventListener('pointercancel',releaseJoy);
+function jump(){if(onGround&&started){vel=8.3;onGround=false}}
+document.querySelector('#jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+function notify(s){const t=document.querySelector('#toast');t.textContent=s;t.style.opacity=1;clearTimeout(notify.timer);notify.timer=setTimeout(()=>t.style.opacity=0,1700)}
+function reset(){player.position.copy(spawn);vel=0;won=false;document.querySelector('#hint').textContent='пройди паркур и доберись до портала'}
+document.querySelector('#reset').onclick=()=>{checkpoint=1;spawn.set(0,0,.2);reset();document.querySelector('#cp').textContent='01';notify('уровень перезапущен')};
+document.querySelector('#start').onclick=()=>{const n=(document.querySelector('#nickname').value.trim()||localStorage.getItem('nexus-name')||'Player').slice(0,16);localStorage.setItem('nexus-name',n);document.querySelector('#playerName').textContent=n.toUpperCase();document.querySelector('#modal').style.display='none';started=true;reset();notify('добро пожаловать, '+n)};
+document.querySelector('#nickname').value=localStorage.getItem('nexus-name')||'';
+document.querySelector('#chatToggle').onclick=()=>{const c=document.querySelector('#chat');c.style.display=c.style.display==='block'?'none':'block'};
+document.querySelector('#chatForm').onsubmit=e=>{e.preventDefault();const inp=document.querySelector('#chatInput'),v=inp.value.trim();if(!v)return;const m=document.createElement('div');m.textContent=(localStorage.getItem('nexus-name')||'Player')+': '+v;document.querySelector('#messages').append(m);document.querySelector('#messages').scrollTop=9999;inp.value=''};
+function tick(dt){elapsed+=dt;for(const p of platforms){if(p.kind==='moving')p.o.position.x=p.base.x+Math.sin(elapsed*1.5+p.phase)*1.65;if(p.kind==='vanish'&&p.hidden>0){p.hidden-=dt;if(p.hidden<=0)p.o.visible=true}}
+if(started&&!won){const oldY=player.position.y;let dx=(keys.d?1:0)-(keys.a?1:0)+joy.x,dz=(keys.w?1:0)-(keys.s?1:0)-joy.y;const mag=Math.hypot(dx,dz);if(mag>1){dx/=mag;dz/=mag}player.position.x+=dx*6*dt;player.position.y+=dz*6*dt;vel-=19*dt;player.position.z+=vel*dt;onGround=false;
+for(const p of platforms){if(!p.o.visible)continue;const c=p.o.position,h=p.scale.clone().multiplyScalar(.5),top=c.z+h.z;if(Math.abs(player.position.x-c.x)<h.x+.28&&Math.abs(player.position.y-c.y)<h.y+.28&&oldY>=c.y-h.y-.2&&oldY<=c.y+h.y+.5&&player.position.z<=top+.1&&player.position.z>=top-.35&&vel<=0){player.position.z=top;vel=0;onGround=true;if(p.kind==='vanish'){p.hidden=2.0;p.o.visible=false}if(p.o.name.includes('checkpoint')){checkpoint=2;spawn.set(c.x,c.y,top+.15);document.querySelector('#cp').textContent='02'}}}
+if(player.position.z< -7){player.position.copy(spawn);vel=0;notify('возврат к чекпоинту')}
+if(player.position.y>22&&player.position.z>1){won=true;notify('УРОВЕНЬ ПРОЙДЕН!');document.querySelector('#hint').textContent='победа! нажми «заново», чтобы пройти ещё раз'}
+}
+portal.rotation.z+=dt*.7;const target=new THREE.Vector3(player.position.x,player.position.y-7.5,player.position.z+4.2);camera.position.lerp(target,1-Math.pow(.001,dt));camera.lookAt(player.position.x,player.position.y+2,player.position.z+.5)}
+let last=performance.now();function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.04);last=now;tick(dt);renderer.render(scene,camera)}requestAnimationFrame(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
