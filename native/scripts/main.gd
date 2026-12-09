@@ -41,6 +41,14 @@ var touch_controls: Array[Control] = []
 var editor_button: Button
 var add_block_button: Button
 var save_map_button: Button
+var hub_layer: CanvasLayer
+var hub_screen: Control
+var avatar_screen: Control
+var face_picker: FileDialog
+var avatar_torso: MeshInstance3D
+var avatar_head: MeshInstance3D
+var avatar_face: MeshInstance3D
+var avatar_color := Color("#62e5ff")
 var editor_mode := false
 var placed_blocks: Array[Dictionary] = []
 const MAP_SAVE_PATH := "user://nexus_map.json"
@@ -49,6 +57,8 @@ func _ready() -> void:
     _build_world()
     _build_player()
     _build_ui()
+    _build_hub()
+    _load_avatar_settings()
     multiplayer.peer_connected.connect(_peer_connected)
     multiplayer.connected_to_server.connect(_connected_to_server)
     multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -126,14 +136,55 @@ func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "LocalPlayer"
     player.position = checkpoint
-    var mesh := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.34
-    capsule.height = 1.45
-    mesh.mesh = capsule
-    mesh.position.y = 0.72
-    mesh.material_override = _mat(Color("#62e5ff"), 0.55)
-    player.add_child(mesh)
+    var avatar := Node3D.new()
+    avatar.name = "AvatarModel"
+    player.add_child(avatar)
+
+    avatar_torso = MeshInstance3D.new()
+    var torso_mesh := BoxMesh.new()
+    torso_mesh.size = Vector3(0.78, 0.92, 0.38)
+    avatar_torso.mesh = torso_mesh
+    avatar_torso.position.y = 0.88
+    avatar_torso.material_override = _mat(avatar_color, 0.35)
+    avatar.add_child(avatar_torso)
+
+    avatar_head = MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.29
+    head_mesh.height = 0.58
+    avatar_head.mesh = head_mesh
+    avatar_head.position = Vector3(0, 1.58, 0)
+    avatar_head.material_override = _mat(Color("#e6b995"), 0.08)
+    avatar.add_child(avatar_head)
+
+    var face_mesh := QuadMesh.new()
+    face_mesh.size = Vector2(0.32, 0.25)
+    avatar_face = MeshInstance3D.new()
+    avatar_face.mesh = face_mesh
+    avatar_face.position = Vector3(0, 1.59, -0.255)
+    avatar_face.rotation.y = PI
+    avatar_face.material_override = _mat(Color("#ffffff"), 0.0)
+    avatar.add_child(avatar_face)
+
+    for side in [-1.0, 1.0]:
+        var leg := MeshInstance3D.new()
+        var leg_mesh := CapsuleMesh.new()
+        leg_mesh.radius = 0.13
+        leg_mesh.height = 0.72
+        leg.mesh = leg_mesh
+        leg.position = Vector3(side * 0.2, 0.27, 0)
+        leg.material_override = _mat(Color("#263b59"), 0.08)
+        avatar.add_child(leg)
+        var arm := MeshInstance3D.new()
+        var arm_mesh := CapsuleMesh.new()
+        arm_mesh.radius = 0.105
+        arm_mesh.height = 0.72
+        arm.mesh = arm_mesh
+        arm.position = Vector3(side * 0.49, 0.9, 0)
+        arm.rotation.z = side * -0.12
+        arm.material_override = _mat(Color("#e6b995"), 0.08)
+        avatar.add_child(arm)
+
     var collision := CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
     shape.radius = 0.34
@@ -275,6 +326,209 @@ func _build_ui() -> void:
     _add_touch_button("▼", Vector2(89, -22), Vector2(64, 64), func(v): touch_back = v)
     _add_touch_button("ПРЫЖОК", Vector2(-112, -80), Vector2(100, 72), _touch_jump)
 
+
+func _build_hub() -> void:
+    hub_layer = CanvasLayer.new()
+    hub_layer.layer = 5
+    add_child(hub_layer)
+    hub_screen = Control.new()
+    hub_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    hub_layer.add_child(hub_screen)
+
+    var background := ColorRect.new()
+    background.color = Color("#081321")
+    background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    hub_screen.add_child(background)
+
+    var title := Label.new()
+    title.text = "NEXUS"
+    title.position = Vector2(28, 22)
+    title.add_theme_font_size_override("font_size", 38)
+    title.add_theme_color_override("font_color", Color("#e9f4ff"))
+    hub_screen.add_child(title)
+
+    var subtitle := Label.new()
+    subtitle.text = "ИГРОВАЯ ПЛАТФОРМА"
+    subtitle.position = Vector2(31, 68)
+    subtitle.add_theme_font_size_override("font_size", 12)
+    subtitle.add_theme_color_override("font_color", Color("#75a8d8"))
+    hub_screen.add_child(subtitle)
+
+    var profile := Label.new()
+    profile.name = "HubProfile"
+    profile.text = "локальный профиль"
+    profile.position = Vector2(30, 105)
+    profile.add_theme_font_size_override("font_size", 15)
+    hub_screen.add_child(profile)
+
+    var menu := VBoxContainer.new()
+    menu.position = Vector2(28, 160)
+    menu.custom_minimum_size = Vector2(300, 0)
+    menu.add_theme_constant_override("separation", 12)
+    hub_screen.add_child(menu)
+
+    var play := Button.new()
+    play.text = "▶   ИГРАТЬ"
+    play.custom_minimum_size = Vector2(290, 58)
+    play.add_theme_font_size_override("font_size", 20)
+    play.pressed.connect(_start_game)
+    menu.add_child(play)
+
+    var avatar_btn := Button.new()
+    avatar_btn.text = "✦   МОЙ ПЕРСОНАЖ"
+    avatar_btn.custom_minimum_size = Vector2(290, 52)
+    avatar_btn.pressed.connect(_show_avatar_editor)
+    menu.add_child(avatar_btn)
+
+    var games := Button.new()
+    games.text = "МИРЫ И РЕЖИМЫ"
+    games.custom_minimum_size = Vector2(290, 48)
+    games.disabled = true
+    menu.add_child(games)
+
+    var rooms := Button.new()
+    rooms.text = "КОМНАТЫ И СЕТЕВАЯ ИГРА"
+    rooms.custom_minimum_size = Vector2(290, 48)
+    rooms.pressed.connect(_start_game)
+    menu.add_child(rooms)
+
+    var footer := Label.new()
+    footer.text = "NEXUS 0.2 · локальный профиль"
+    footer.position = Vector2(28, 0)
+    footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+    footer.position = Vector2(28, -34)
+    footer.add_theme_color_override("font_color", Color("#7890aa"))
+    hub_screen.add_child(footer)
+
+    avatar_screen = Control.new()
+    avatar_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    avatar_screen.hide()
+    hub_layer.add_child(avatar_screen)
+    var avatar_bg := ColorRect.new()
+    avatar_bg.color = Color("#0b1727")
+    avatar_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    avatar_screen.add_child(avatar_bg)
+    var avatar_title := Label.new()
+    avatar_title.text = "МОЙ ПЕРСОНАЖ"
+    avatar_title.position = Vector2(24, 22)
+    avatar_title.add_theme_font_size_override("font_size", 26)
+    avatar_screen.add_child(avatar_title)
+
+    var preview := Label.new()
+    preview.text = "выбери цвет одежды и своё лицо"
+    preview.position = Vector2(26, 66)
+    avatar_screen.add_child(preview)
+
+    var colors := HBoxContainer.new()
+    colors.position = Vector2(24, 112)
+    colors.add_theme_constant_override("separation", 8)
+    avatar_screen.add_child(colors)
+    _add_avatar_color_button(colors, "голубой", Color("#62e5ff"))
+    _add_avatar_color_button(colors, "красный", Color("#ff667d"))
+    _add_avatar_color_button(colors, "фиолетовый", Color("#a78bfa"))
+    _add_avatar_color_button(colors, "зелёный", Color("#52d6a0"))
+
+    var photo := Button.new()
+    photo.text = "ЗАГРУЗИТЬ ФОТО НА ЛИЦО"
+    photo.position = Vector2(24, 176)
+    photo.custom_minimum_size = Vector2(290, 48)
+    photo.pressed.connect(_open_face_picker)
+    avatar_screen.add_child(photo)
+
+    var back := Button.new()
+    back.text = "← НАЗАД"
+    back.position = Vector2(24, 244)
+    back.custom_minimum_size = Vector2(140, 44)
+    back.pressed.connect(func():
+        avatar_screen.hide()
+        hub_screen.show()
+    )
+    avatar_screen.add_child(back)
+
+    face_picker = FileDialog.new()
+    face_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+    face_picker.access = FileDialog.ACCESS_FILESYSTEM
+    face_picker.filters = PackedStringArray(["*.png, *.jpg, *.jpeg ; изображения"])
+    face_picker.file_selected.connect(_set_avatar_face)
+    avatar_screen.add_child(face_picker)
+
+func _refresh_hub_profile() -> void:
+    var profile := hub_screen.find_child("HubProfile", true, false) as Label
+    if profile:
+        profile.text = "%s  ·  %s" % [accounts.current_name, active_role]
+
+func _start_game() -> void:
+    hub_screen.hide()
+    avatar_screen.hide()
+    game_ui.show()
+    started = true
+    ui_status.text = "ты в игре · NEXUS Obby"
+
+func _show_avatar_editor() -> void:
+    hub_screen.hide()
+    avatar_screen.show()
+
+func _add_avatar_color_button(parent: HBoxContainer, caption: String, color: Color) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(72, 42)
+    button.pressed.connect(func(): _set_avatar_color(color))
+    parent.add_child(button)
+
+func _set_avatar_color(color: Color) -> void:
+    avatar_color = color
+    if avatar_torso:
+        avatar_torso.material_override = _mat(color, 0.35)
+    _save_avatar_settings()
+
+func _open_face_picker() -> void:
+    face_picker.popup_centered(Vector2i(640, 480))
+
+func _set_avatar_face(path: String) -> void:
+    var photo := Image.new()
+    var error := photo.load(path)
+    if error != OK:
+        ui_status.text = "не удалось открыть изображение"
+        return
+    photo.resize(256, 256, Image.INTERPOLATE_LANCZOS)
+    photo.save_png("user://nexus_face.png")
+    var texture := ImageTexture.create_from_image(photo)
+    var material := StandardMaterial3D.new()
+    material.albedo_texture = texture
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    avatar_face.material_override = material
+    ui_status.text = "фото лица применено только к твоему персонажу"
+    _save_avatar_settings()
+
+func _save_avatar_settings() -> void:
+    var data := {"shirt_color": avatar_color.to_html(true), "face_path": "user://nexus_face.png" if FileAccess.file_exists("user://nexus_face.png") else ""}
+    var file := FileAccess.open("user://nexus_avatar.json", FileAccess.WRITE)
+    if file:
+        file.store_string(JSON.stringify(data))
+
+func _load_avatar_settings() -> void:
+    if not FileAccess.file_exists("user://nexus_avatar.json"):
+        return
+    var file := FileAccess.open("user://nexus_avatar.json", FileAccess.READ)
+    if file == null:
+        return
+    var data = JSON.parse_string(file.get_as_text())
+    if not (data is Dictionary):
+        return
+    avatar_color = Color.from_string(str(data.get("shirt_color", "#62e5ffff")), Color("#62e5ff"))
+    if avatar_torso:
+        avatar_torso.material_override = _mat(avatar_color, 0.35)
+    var face_path := str(data.get("face_path", ""))
+    if not face_path.is_empty() and FileAccess.file_exists(face_path):
+        var photo := Image.new()
+        if photo.load(face_path) == OK:
+            avatar_face.material_override = StandardMaterial3D.new()
+            var material := avatar_face.material_override as StandardMaterial3D
+            material.albedo_texture = ImageTexture.create_from_image(photo)
+            material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
 func _touch_jump(pressed: bool) -> void:
     if pressed:
         _jump()
@@ -298,8 +552,10 @@ func _login() -> void:
     if not accounts.login(nickname_input.text):
         ui_status.text = "введи никнейм"
         return
-    started = true
+    started = false
     login_panel.hide()
+    game_ui.hide()
+    hub_screen.show()
     active_role = accounts.current_role
     role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, active_role]
     var is_owner := active_role == "Владелец"
@@ -316,6 +572,7 @@ func _login() -> void:
     for touch_control in touch_controls:
         touch_control.show()
     ui_status.text = "профиль сохранён локально · %s" % accounts.current_name
+    _refresh_hub_profile()
 
 func _host_room() -> void:
     if not started:
