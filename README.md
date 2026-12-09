@@ -1,66 +1,36 @@
 # NEXUS — AI Models Progress Experiment
 
-**Project for the demonstration “How far have AI models progressed?!”**
+**Демонстрация: «Как далеко продвинулись ИИ-модели?!»**
 
-NEXUS is an experimental, local-first 3D multiplayer sandbox prototype written in Python. The goal is to grow it in public, documenting what AI-assisted development can and cannot deliver.
+NEXUS — экспериментальная игровая платформа. Проект развивается с помощью ИИ, а изменения и этапы разработки сохраняются в GitHub.
 
-## Current prototype
+## Быстрый запуск на Android
 
-- 3D obstacle-course (obby) scene built with Panda3D.
-- Third-person movement, jumping and checkpoints.
-- Dynamic platforms: moving platforms and timed disappearing platforms.
-- Local profile storage with SQLite.
-- A small LAN room/chat server using Python's standard library.
-- Windows packaging workflow (EXE).
+Открой мобильную демоверсию в браузере: **https://cergeu23737.github.io/Build-GPT-App/**
 
-## Planned
+Это мобильная WebGL-версия: не требует установки APK. Для 3D-графики нужен современный браузер и интернет для загрузки Three.js с CDN.
 
-- Arena game mode.
-- In-game level creator.
-- Room browser and player presence.
-- Android APK packaging and touch controls.
-- More robust multiplayer synchronization.
+## Что реализовано в мобильной демоверсии
 
-> This is an evolving prototype. Android APK and full multiplayer are planned, not claimed as completed.
+- 3D-сцена на Three.js / WebGL.
+- Мобильный сенсорный джойстик и кнопка прыжка.
+- Obby-маршрут, движущиеся и исчезающие платформы.
+- Чекпоинт и финишный портал.
+- Локальный профиль игрока в браузере.
+- Демонстрационный чат-интерфейс (сообщения пока локальные на устройстве).
 
-## Run from source
+## Python-часть
 
-Python 3.10+ is recommended.
+- `main.py` — исходный 3D-прототип на Panda3D.
+- `profiles.py` — локальные профили SQLite.
+- `server.py` и `network_client.py` — экспериментальная основа LAN-комнат и чата.
+- `.github/workflows/build-windows.yml` — сборка Windows EXE.
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
+## Дальнейший план
 
-On first launch, a local `Player` profile is created automatically and stored in `nexus_data/nexus.db`. The prototype uses a default nickname so the windowed EXE does not wait for hidden console input.
+1. Синхронизация игроков и настоящий сетевой чат.
+2. Режим Arena.
+3. Редактор пользовательских уровней.
+4. Отдельные Android APK и Windows EXE сборки.
 
-## LAN room server
-
-Start the server on the host computer:
-
-```bash
-python server.py --host 0.0.0.0 --port 8765
-```
-
-Clients on the same Wi-Fi/LAN can connect using the host's local IP. The protocol is newline-delimited JSON; see `network_client.py`.
-
-## Controls
-
-- WASD: move
-- Space: jump
-- Escape: quit
-
-## Project structure
-
-- `main.py` — 3D game and obby prototype
-- `profiles.py` — local profile database
-- `server.py` — LAN rooms and chat server
-- `network_client.py` — simple TCP client
-- `.github/workflows/build-windows.yml` — Windows EXE build
-
-## AI development experiment
-
-Each milestone should be committed separately. The project intentionally distinguishes implemented features from planned features so the demonstration is honest and reproducible.
+**Важно:** мобильная веб-демоверсия уже предназначена для запуска на Android, но APK, полноценный сетевой мультиплеер и редактор уровней ещё не готовы.
