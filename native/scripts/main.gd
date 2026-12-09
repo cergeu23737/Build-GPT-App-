@@ -1,0 +1,401 @@
+extends Node3D
+
+const ACCOUNTS_SCRIPT = preload("res://scripts/accounts.gd")
+const PORT := 24560
+const SPEED := 7.0
+const JUMP_VELOCITY := 8.5
+
+var accounts = ACCOUNTS_SCRIPT.new()
+var player: CharacterBody3D
+var camera: Camera3D
+var velocity_y := 0.0
+var on_floor := false
+var started := false
+var elapsed := 0.0
+var platforms: Array[Dictionary] = []
+var checkpoint := Vector3(0, 0, 1.0)
+var room_members: Dictionary = {}
+var room_name := "LOCAL"
+var move_vector := Vector2.ZERO
+var touch_forward := false
+var touch_back := false
+var touch_left := false
+var touch_right := false
+var ui_status: Label
+var chat_log: RichTextLabel
+var chat_input: LineEdit
+var target_input: LineEdit
+var nickname_input: LineEdit
+var role_label: Label
+var role_button: Button
+var login_panel: PanelContainer
+var game_ui: Control
+
+func _ready() -> void:
+    _build_world()
+    _build_player()
+    _build_ui()
+    multiplayer.peer_connected.connect(_peer_connected)
+    multiplayer.peer_disconnected.connect(_peer_disconnected)
+    ui_status.text = "автономный режим · интернет не требуется"
+
+func _build_world() -> void:
+    var env := WorldEnvironment.new()
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_SKY
+    environment.sky = Sky.new()
+    var sky_mat := ProceduralSkyMaterial.new()
+    sky_mat.sky_top_color = Color("#10284a")
+    sky_mat.sky_horizon_color = Color("#426b91")
+    sky_mat.ground_bottom_color = Color("#080e1b")
+    sky_mat.ground_horizon_color = Color("#253a55")
+    environment.sky.sky_material = sky_mat
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color("#9bbde0")
+    environment.ambient_light_energy = 0.7
+    env.environment = environment
+    add_child(env)
+
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-52, -28, 0)
+    sun.light_energy = 1.4
+    sun.shadow_enabled = true
+    add_child(sun)
+
+    _platform("Старт", Vector3(0, -1, -0.45), Vector3(8, 8, 0.8), Color("#203b60"))
+    _platform("Чекпоинт 1", Vector3(0, 5, 0), Vector3(2.4, 2, 0.45), Color("#25d9b0"))
+    _platform("Движущаяся 1", Vector3(2.8, 8, 0.35), Vector3(2, 2, 0.45), Color("#328fe8"), "moving")
+    _platform("Исчезающая", Vector3(0, 11, 0.7), Vector3(2, 2, 0.45), Color("#ff805e"), "vanish")
+    _platform("Движущаяся 2", Vector3(-2.8, 14, 1), Vector3(2, 2, 0.45), Color("#9875ff"), "moving")
+    _platform("Чекпоинт 2", Vector3(0, 17, 1.15), Vector3(2.5, 2.5, 0.5), Color("#25d9b0"))
+    _platform("Финиш", Vector3(0, 21, 1.8), Vector3(3.5, 3, 0.5), Color("#ffd36c"))
+    var portal := MeshInstance3D.new()
+    var ring := TorusMesh.new()
+    ring.inner_radius = 0.9
+    ring.outer_radius = 1.08
+    portal.mesh = ring
+    portal.position = Vector3(0, 22, 3.1)
+    portal.material_override = _mat(Color("#62f4d0"), 1.8)
+    add_child(portal)
+
+func _mat(color: Color, emission := 0.15) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.metallic = 0.12
+    material.roughness = 0.48
+    material.emission_enabled = true
+    material.emission = color
+    material.emission_energy_multiplier = emission
+    return material
+
+func _platform(label: String, pos: Vector3, size: Vector3, color: Color, kind := "static") -> void:
+    var body := StaticBody3D.new()
+    body.name = label
+    body.position = pos
+    var mesh := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = size
+    mesh.mesh = box
+    mesh.material_override = _mat(color)
+    body.add_child(mesh)
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = size
+    collision.shape = shape
+    body.add_child(collision)
+    add_child(body)
+    platforms.append({"node": body, "kind": kind, "base": pos, "phase": platforms.size() * 0.8, "hidden": 0.0})
+
+func _build_player() -> void:
+    player = CharacterBody3D.new()
+    player.name = "LocalPlayer"
+    player.position = checkpoint
+    var mesh := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.34
+    capsule.height = 1.45
+    mesh.mesh = capsule
+    mesh.position.y = 0.72
+    mesh.material_override = _mat(Color("#62e5ff"), 0.55)
+    player.add_child(mesh)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.34
+    shape.height = 1.45
+    collision.shape = shape
+    collision.position.y = 0.72
+    player.add_child(collision)
+    add_child(player)
+
+    camera = Camera3D.new()
+    camera.position = Vector3(0, -9, 5)
+    camera.rotation_degrees.x = -18
+    camera.current = true
+    player.add_child(camera)
+
+func _build_ui() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    game_ui = Control.new()
+    game_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(game_ui)
+
+    var top := Label.new()
+    top.text = "N E X U S     ·     LOCAL GAME"
+    top.position = Vector2(18, 14)
+    top.add_theme_font_size_override("font_size", 20)
+    game_ui.add_child(top)
+
+    ui_status = Label.new()
+    ui_status.position = Vector2(18, 46)
+    ui_status.add_theme_font_size_override("font_size", 13)
+    game_ui.add_child(ui_status)
+
+    role_label = Label.new()
+    role_label.position = Vector2(18, 70)
+    role_label.add_theme_font_size_override("font_size", 13)
+    game_ui.add_child(role_label)
+
+    var panel := PanelContainer.new()
+    panel.position = Vector2(18, 108)
+    panel.custom_minimum_size = Vector2(280, 0)
+    var controls := VBoxContainer.new()
+    panel.add_child(controls)
+    game_ui.add_child(panel)
+    var room_title := Label.new()
+    room_title.text = "ЛОКАЛЬНАЯ КОМНАТА"
+    controls.add_child(room_title)
+    var host_btn := Button.new()
+    host_btn.text = "создать комнату (этот телефон — хост)"
+    host_btn.pressed.connect(_host_room)
+    controls.add_child(host_btn)
+    var address := LineEdit.new()
+    address.name = "AddressInput"
+    address.placeholder_text = "IP хоста в Wi-Fi, например 192.168.1.5"
+    controls.add_child(address)
+    var join_btn := Button.new()
+    join_btn.text = "подключиться к комнате"
+    join_btn.pressed.connect(func(): _join_room(address.text.strip_edges()))
+    controls.add_child(join_btn)
+
+    chat_log = RichTextLabel.new()
+    chat_log.custom_minimum_size = Vector2(260, 100)
+    chat_log.scroll_following = true
+    chat_log.text = "чат комнаты появится после подключения."
+    controls.add_child(chat_log)
+    chat_input = LineEdit.new()
+    chat_input.placeholder_text = "сообщение в LAN-чат…"
+    controls.add_child(chat_input)
+    var send_btn := Button.new()
+    send_btn.text = "отправить"
+    send_btn.pressed.connect(_send_chat)
+    controls.add_child(send_btn)
+
+    target_input = LineEdit.new()
+    target_input.placeholder_text = "ник игрока для управления ролью"
+    controls.add_child(target_input)
+    role_button = Button.new()
+    role_button.text = "назначить администратором"
+    role_button.pressed.connect(_promote_target)
+    controls.add_child(role_button)
+
+    var login := PanelContainer.new()
+    login.set_anchors_preset(Control.PRESET_CENTER)
+    login.position = Vector2(-150, -100)
+    login.custom_minimum_size = Vector2(300, 200)
+    login_panel = login
+    var login_box := VBoxContainer.new()
+    login.add_child(login_box)
+    var login_title := Label.new()
+    login_title.text = "NEXUS · ЛОКАЛЬНЫЙ ПРОФИЛЬ"
+    login_box.add_child(login_title)
+    nickname_input = LineEdit.new()
+    nickname_input.placeholder_text = "никнейм"
+    login_box.add_child(nickname_input)
+    var enter := Button.new()
+    enter.text = "создать профиль / войти"
+    enter.pressed.connect(_login)
+    login_box.add_child(enter)
+    var note := Label.new()
+    note.text = "профили и роли хранятся только на этом устройстве."
+    note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    login_box.add_child(note)
+    game_ui.add_child(login)
+
+    _add_touch_button("◀", Vector2(20, -90), Vector2(64, 64), func(v): touch_left = v)
+    _add_touch_button("▶", Vector2(158, -90), Vector2(64, 64), func(v): touch_right = v)
+    _add_touch_button("▲", Vector2(89, -158), Vector2(64, 64), func(v): touch_forward = v)
+    _add_touch_button("▼", Vector2(89, -22), Vector2(64, 64), func(v): touch_back = v)
+    _add_touch_button("ПРЫЖОК", Vector2(-112, -80), Vector2(100, 72), func(v): if v: _jump())
+
+func _add_touch_button(caption: String, offset: Vector2, size: Vector2, callback: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = size
+    button.anchor_left = 0.0 if offset.x >= 0 else 1.0
+    button.anchor_right = button.anchor_left
+    button.anchor_top = 1.0
+    button.anchor_bottom = 1.0
+    button.position = offset
+    button.button_down.connect(func(): callback.call(true))
+    button.button_up.connect(func(): callback.call(false))
+    game_ui.add_child(button)
+
+func _login() -> void:
+    if not accounts.login(nickname_input.text):
+        ui_status.text = "введи никнейм"
+        return
+    started = true
+    login_panel.hide()
+    role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, accounts.current_role]
+    role_button.visible = accounts.current_role == "Владелец"
+    target_input.visible = accounts.current_role == "Владелец"
+    ui_status.text = "профиль сохранён локально · %s" % accounts.current_name
+
+func _host_room() -> void:
+    if not started:
+        ui_status.text = "сначала войди в локальный профиль"
+        return
+    var peer := ENetMultiplayerPeer.new()
+    var error := peer.create_server(PORT, 16)
+    if error != OK:
+        ui_status.text = "не удалось создать комнату: %s" % error
+        return
+    multiplayer.multiplayer_peer = peer
+    room_members[1] = {"nickname": accounts.current_name, "role": accounts.current_role}
+    room_name = "NEXUS-%s" % str(randi_range(100, 999))
+    ui_status.text = "хост комнаты %s · порт %d · сообщи свой LAN-IP друзьям" % [room_name, PORT]
+    _refresh_chat("комната создана на этом устройстве.")
+
+func _join_room(address: String) -> void:
+    if not started:
+        ui_status.text = "сначала войди в локальный профиль"
+        return
+    if address.is_empty():
+        ui_status.text = "введи локальный IP хоста"
+        return
+    var peer := ENetMultiplayerPeer.new()
+    var error := peer.create_client(address, PORT)
+    if error != OK:
+        ui_status.text = "ошибка подключения: %s" % error
+        return
+    multiplayer.multiplayer_peer = peer
+    ui_status.text = "подключаемся к %s:%d…" % [address, PORT]
+
+func _peer_connected(id: int) -> void:
+    if multiplayer.is_server():
+        room_members[id] = {"nickname": "Игрок-%d" % id, "role": "Игрок"}
+        rpc("client_roster", room_members)
+
+func _peer_disconnected(id: int) -> void:
+    room_members.erase(id)
+    if multiplayer.is_server():
+        rpc("client_roster", room_members)
+    _refresh_chat("игрок отключился.")
+
+func _connected_to_server() -> void:
+    rpc_id(1, "server_register", accounts.current_name)
+
+@rpc("any_peer", "reliable")
+func server_register(nickname: String) -> void:
+    if not multiplayer.is_server():
+        return
+    var id := multiplayer.get_remote_sender_id()
+    room_members[id] = {"nickname": nickname.substr(0, 20), "role": "Игрок"}
+    rpc("client_roster", room_members)
+    rpc_id(id, "client_roster", room_members)
+
+@rpc("authority", "call_local", "reliable")
+func client_roster(roster: Dictionary) -> void:
+    room_members = roster
+    var names: Array[String] = []
+    for item in roster.values():
+        names.append("%s [%s]" % [item.nickname, item.role])
+    _refresh_chat("участники: " + ", ".join(names))
+
+@rpc("any_peer", "reliable")
+func server_chat(message: String) -> void:
+    if not multiplayer.is_server():
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    var nickname := str(room_members.get(sender, {}).get("nickname", "Игрок"))
+    rpc("client_chat", nickname, message.substr(0, 240))
+
+@rpc("authority", "call_local", "reliable")
+func client_chat(nickname: String, message: String) -> void:
+    chat_log.append_text("\n[b]%s:[/b] %s" % [nickname, message])
+
+func _send_chat() -> void:
+    var message := chat_input.text.strip_edges()
+    if message.is_empty():
+        return
+    if multiplayer.multiplayer_peer == null:
+        _refresh_chat("чат доступен после создания или подключения к LAN-комнате.")
+        return
+    if multiplayer.is_server():
+        rpc("client_chat", accounts.current_name, message.substr(0, 240))
+    else:
+        rpc_id(1, "server_chat", message)
+    chat_input.clear()
+
+func _promote_target() -> void:
+    if accounts.current_role != "Владелец":
+        ui_status.text = "только владелец может назначать администраторов"
+        return
+    var nickname := target_input.text.strip_edges()
+    if not accounts.set_role(nickname, "Администратор"):
+        ui_status.text = "этот ник не найден среди локальных профилей"
+        return
+    ui_status.text = "%s теперь администратор на этом устройстве" % nickname
+
+func _jump() -> void:
+    if on_floor and started:
+        velocity_y = JUMP_VELOCITY
+        on_floor = false
+
+func _physics_process(delta: float) -> void:
+    if not started:
+        return
+    elapsed += delta
+    var input := Vector2(
+        float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or touch_right) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or touch_left),
+        float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or touch_back) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or touch_forward)
+    )
+    if input.length() > 1:
+        input = input.normalized()
+    player.velocity.x = input.x * SPEED
+    player.velocity.z = input.y * SPEED
+    if player.is_on_floor():
+        on_floor = true
+        if Input.is_key_pressed(KEY_SPACE):
+            _jump()
+    else:
+        on_floor = false
+        velocity_y -= 22.0 * delta
+    player.velocity.y = velocity_y
+    player.move_and_slide()
+    if player.global_position.y < -8:
+        player.global_position = checkpoint
+        velocity_y = 0
+    if player.global_position.y > 19 and player.global_position.z > 0.5:
+        ui_status.text = "ФИНИШ! уровень пройден."
+    for item in platforms:
+        var body: StaticBody3D = item.node
+        if item.kind == "moving":
+            body.position.x = item.base.x + sin(elapsed * 1.5 + item.phase) * 1.7
+        elif item.kind == "vanish":
+            if item.hidden > 0:
+                item.hidden -= delta
+                if item.hidden <= 0:
+                    body.visible = true
+                    for child in body.get_children():
+                        if child is CollisionShape3D:
+                            child.disabled = false
+
+func _process(_delta: float) -> void:
+    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+        pass
+
+func _refresh_chat(message: String) -> void:
+    if chat_log:
+        chat_log.append_text("\n" + message)
