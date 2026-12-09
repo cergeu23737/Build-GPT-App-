@@ -32,7 +32,7 @@ class NexusGame(ShowBase):
 
         self.add_lighting()
         self.platforms = []
-        self.checkpoint = Vec3(0, 0, 0.25)
+        self.checkpoint = Vec3(0, 0, 0.55)
         self.build_level()
         self.player = self.loader.loadModel("models/misc/sphere")
         self.player.reparentTo(self.render)
@@ -144,14 +144,14 @@ class NexusGame(ShowBase):
             if (abs(p.x - center.x) <= half.x + 0.32 and
                 abs(p.y - center.y) <= half.y + 0.32 and
                 old_z >= top - 0.12 and p.z <= top and self.velocity_z <= 0):
-                p.z = top
+                p.z = top + 0.72
                 self.velocity_z = 0
                 self.on_ground = True
                 if item["kind"] == "vanish":
                     item["hidden_until"] = now + 2.2
                     node.hide()
                 if "checkpoint" in node.getName():
-                    self.checkpoint = Vec3(center.x, center.y, top + 0.02)
+                    self.checkpoint = Vec3(center.x, center.y, top + 0.72)
 
         for item in self.platforms:
             node = item["node"]
@@ -161,7 +161,7 @@ class NexusGame(ShowBase):
                 node.show()
 
         if p.z < -8:
-            p = Vec3(self.checkpoint.x, self.checkpoint.y, self.checkpoint.z + 1.0)
+            p = Vec3(self.checkpoint.x, self.checkpoint.y, self.checkpoint.z + 0.1)
             self.velocity_z = 0
             self.status.setText("CHECKPOINT RESTORED")
         if p.y >= 19.8:
