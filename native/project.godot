@@ -3,6 +3,7 @@ config_version=5
 
 [application]
 config/name="NEXUS"
+config/icon="res://icon.svg"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Local 3D game platform prototype"
@@ -17,6 +18,5 @@ window/handheld/orientation=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=0
-textures/default_filters/use_nearest_mipmap_filter=false
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.025, 0.045, 0.08, 1)
