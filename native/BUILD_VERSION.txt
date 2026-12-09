@@ -1,2 +1,2 @@
-NEXUS 0.2.0
-Local worlds, avatar editor and live 3D preview.
+NEXUS 0.3.0
+Ten themed built-in parkour maps and expanded game roadmap.
