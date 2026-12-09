@@ -1,5 +1,7 @@
 extends Node3D
 
+# NEXUS native runtime 0.1.0
+
 const ACCOUNTS_SCRIPT = preload("res://scripts/accounts.gd")
 const PORT := 24560
 const SPEED := 7.0
