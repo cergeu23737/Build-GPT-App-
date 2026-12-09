@@ -1,2 +1,2 @@
 NEXUS 0.2.0
-Native Godot project build marker.
+Local worlds, avatar editor and live 3D preview.
