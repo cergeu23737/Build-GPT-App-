@@ -453,7 +453,7 @@ func server_chat(message: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func client_chat(nickname: String, message: String) -> void:
-    chat_log.append_text("\n[b]%s:[/b] %s" % [nickname, message])
+    chat_log.append_text("\n%s: %s" % [nickname, message])
 
 func _send_chat() -> void:
     var message := chat_input.text.strip_edges()
