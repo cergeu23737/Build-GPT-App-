@@ -199,6 +199,7 @@ func _build_ui() -> void:
     chat_log = RichTextLabel.new()
     chat_log.custom_minimum_size = Vector2(260, 100)
     chat_log.scroll_following = true
+    chat_log.bbcode_enabled = false
     chat_log.text = "чат комнаты появится после подключения."
     controls.add_child(chat_log)
     chat_input = LineEdit.new()
@@ -445,6 +446,8 @@ func server_chat(message: String) -> void:
     if not multiplayer.is_server():
         return
     var sender := multiplayer.get_remote_sender_id()
+    if not room_members.has(sender):
+        return
     var nickname := str(room_members.get(sender, {}).get("nickname", "Игрок"))
     rpc("client_chat", nickname, message.substr(0, 240))
 
@@ -530,6 +533,10 @@ func _server_kick_by_name(nickname: String, actor_role: String) -> void:
         ui_status.text = "администратор может исключать только игроков"
         return
     rpc_id(target_id, "client_kicked")
+    await get_tree().create_timer(0.2).timeout
+    var enet_peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+    if enet_peer != null:
+        enet_peer.disconnect_peer(target_id, true)
     room_members.erase(target_id)
     if remote_players.has(target_id):
         remote_players[target_id].queue_free()
@@ -603,7 +610,7 @@ func _load_custom_blocks() -> void:
     if file == null:
         return
     var parsed = JSON.parse_string(file.get_as_text())
-    if not parsed is Array:
+    if not (parsed is Array):
         return
     for entry in parsed:
         if entry is Dictionary:
