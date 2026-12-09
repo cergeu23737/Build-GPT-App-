@@ -36,6 +36,12 @@ var role_button: Button
 var login_panel: PanelContainer
 var game_ui: Control
 var touch_controls: Array[Control] = []
+var editor_button: Button
+var add_block_button: Button
+var save_map_button: Button
+var editor_mode := false
+var placed_blocks: Array[Dictionary] = []
+const MAP_SAVE_PATH := "user://nexus_map.json"
 
 func _ready() -> void:
     _build_world()
@@ -84,6 +90,7 @@ func _build_world() -> void:
     portal.position = Vector3(0, 3.1, 22)
     portal.material_override = _mat(Color("#62f4d0"), 1.8)
     add_child(portal)
+    _load_custom_blocks()
 
 func _mat(color: Color, emission := 0.15) -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
@@ -221,6 +228,21 @@ func _build_ui() -> void:
     kick_btn.pressed.connect(_kick_target)
     kick_btn.hide()
     controls.add_child(kick_btn)
+    editor_button = Button.new()
+    editor_button.text = "открыть редактор карт"
+    editor_button.pressed.connect(_toggle_editor)
+    editor_button.hide()
+    controls.add_child(editor_button)
+    add_block_button = Button.new()
+    add_block_button.text = "поставить платформу впереди"
+    add_block_button.pressed.connect(_place_custom_block)
+    add_block_button.hide()
+    controls.add_child(add_block_button)
+    save_map_button = Button.new()
+    save_map_button.text = "сохранить мою карту"
+    save_map_button.pressed.connect(_save_custom_blocks)
+    save_map_button.hide()
+    controls.add_child(save_map_button)
     var login := PanelContainer.new()
     login.set_anchors_preset(Control.PRESET_CENTER)
     login.position = Vector2(-150, -100)
@@ -281,6 +303,8 @@ func _login() -> void:
     var is_staff := active_role in ["Владелец", "Администратор"]
     role_button.visible = is_owner
     target_input.visible = is_staff
+    editor_button.visible = is_staff
+    save_map_button.visible = is_staff
     for child in role_button.get_parent().get_children():
         if child is Button and child.text == "снять права администратора":
             child.visible = is_owner
@@ -305,6 +329,8 @@ func _host_room() -> void:
     role_label.text = "ИГРОК: %s  ·  РОЛЬ: Владелец" % accounts.current_name
     role_button.visible = true
     target_input.visible = true
+    editor_button.visible = true
+    save_map_button.visible = true
     for control in role_button.get_parent().get_children():
         if control is Button and control.text in ["снять права администратора", "исключить игрока из комнаты"]:
             control.visible = true
@@ -396,6 +422,12 @@ func client_roster(roster: Dictionary) -> void:
             role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, active_role]
             var staff := active_role in ["Владелец", "Администратор"]
             target_input.visible = staff
+            editor_button.visible = staff
+            save_map_button.visible = staff
+            if not staff:
+                editor_mode = false
+                add_block_button.hide()
+                editor_button.text = "открыть редактор карт"
             for control in role_button.get_parent().get_children():
                 if control is Button and control.text == "исключить игрока из комнаты":
                     control.visible = staff
@@ -531,6 +563,53 @@ func _demote_target() -> void:
             ui_status.text = "не удалось изменить локальную роль"
         return
     ui_status.text = "игрок с таким ником не найден"
+
+func _toggle_editor() -> void:
+    if active_role not in ["Владелец", "Администратор"]:
+        ui_status.text = "редактор доступен владельцу и администраторам"
+        return
+    editor_mode = not editor_mode
+    add_block_button.visible = editor_mode
+    editor_button.text = "закрыть редактор карт" if editor_mode else "открыть редактор карт"
+    ui_status.text = "редактор включён · блоки сохраняются локально" if editor_mode else "режим игры"
+
+func _place_custom_block() -> void:
+    if not editor_mode:
+        return
+    var position := Vector3(
+        round(player.global_position.x / 2.0) * 2.0,
+        max(-0.2, player.global_position.y - 0.9),
+        round((player.global_position.z + 3.0) / 2.0) * 2.0
+    )
+    var block_data := {"x": position.x, "y": position.y, "z": position.z}
+    placed_blocks.append(block_data)
+    _platform("Моя платформа %d" % placed_blocks.size(), position, Vector3(2, 0.45, 2), Color("#6f9cff"))
+    ui_status.text = "платформа добавлена · всего: %d" % placed_blocks.size()
+
+func _save_custom_blocks() -> void:
+    if active_role not in ["Владелец", "Администратор"]:
+        return
+    var file := FileAccess.open(MAP_SAVE_PATH, FileAccess.WRITE)
+    if file == null:
+        ui_status.text = "не удалось сохранить карту"
+        return
+    file.store_string(JSON.stringify(placed_blocks, "\t"))
+    ui_status.text = "карта сохранена на этом устройстве · блоков: %d" % placed_blocks.size()
+
+func _load_custom_blocks() -> void:
+    if not FileAccess.file_exists(MAP_SAVE_PATH):
+        return
+    var file := FileAccess.open(MAP_SAVE_PATH, FileAccess.READ)
+    if file == null:
+        return
+    var parsed = JSON.parse_string(file.get_as_text())
+    if not parsed is Array:
+        return
+    for entry in parsed:
+        if entry is Dictionary:
+            var position := Vector3(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)), float(entry.get("z", 0.0)))
+            placed_blocks.append({"x": position.x, "y": position.y, "z": position.z})
+            _platform("Моя платформа %d" % placed_blocks.size(), position, Vector3(2, 0.45, 2), Color("#6f9cff"))
 
 func _jump() -> void:
     if on_floor and started:
