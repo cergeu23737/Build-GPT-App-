@@ -375,7 +375,6 @@ func server_register(nickname: String) -> void:
     room_members[id] = {"nickname": nickname.substr(0, 20), "role": "Игрок"}
     _ensure_remote_avatar(id)
     rpc("client_roster", room_members)
-    rpc_id(id, "client_roster", room_members)
 
 @rpc("authority", "call_local", "reliable")
 func client_roster(roster: Dictionary) -> void:
@@ -428,18 +427,22 @@ func _promote_target() -> void:
         ui_status.text = "только владелец может назначать администраторов"
         return
     var nickname := target_input.text.strip_edges()
+    if nickname.is_empty():
+        ui_status.text = "введи ник игрока"
+        return
+    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+        for peer_id in room_members:
+            if str(room_members[peer_id].get("nickname", "")) == nickname and int(peer_id) != 1:
+                room_members[peer_id]["role"] = "Администратор"
+                rpc("client_roster", room_members)
+                ui_status.text = "%s назначен администратором комнаты" % nickname
+                return
     if accounts.users.has(nickname) and accounts.current_role == "Владелец":
         if accounts.set_role(nickname, "Администратор"):
             ui_status.text = "%s теперь администратор на этом устройстве" % nickname
         else:
             ui_status.text = "не удалось изменить локальную роль"
         return
-    for peer_id in room_members:
-        if str(room_members[peer_id].get("nickname", "")) == nickname and multiplayer.is_server():
-            room_members[peer_id]["role"] = "Администратор"
-            rpc("client_roster", room_members)
-            ui_status.text = "%s назначен администратором комнаты" % nickname
-            return
     ui_status.text = "игрок с таким ником не найден"
 
 func _kick_target() -> void:
@@ -468,25 +471,28 @@ func server_kick_request(nickname: String) -> void:
     _server_kick_by_name(nickname, sender_role)
 
 func _server_kick_by_name(nickname: String, actor_role: String) -> void:
+    var target_id := -1
     for peer_id in room_members:
-        if str(room_members[peer_id].get("nickname", "")) != nickname:
-            continue
-        var target_role := str(room_members[peer_id].get("role", "Игрок"))
-        if int(peer_id) == 1 or target_role == "Владелец":
-            ui_status.text = "владельца нельзя исключить"
-            return
-        if target_role == "Администратор" and actor_role != "Владелец":
-            ui_status.text = "администратор может исключать только игроков"
-            return
-        rpc_id(int(peer_id), "client_kicked")
-        room_members.erase(peer_id)
-        if remote_players.has(peer_id):
-            remote_players[peer_id].queue_free()
-            remote_players.erase(peer_id)
-        rpc("client_roster", room_members)
-        ui_status.text = "%s исключён из комнаты" % nickname
+        if str(room_members[peer_id].get("nickname", "")) == nickname:
+            target_id = int(peer_id)
+            break
+    if target_id < 0:
+        ui_status.text = "игрок не найден"
         return
-    ui_status.text = "игрок не найден"
+    var target_role := str(room_members[target_id].get("role", "Игрок"))
+    if target_id == 1 or target_role == "Владелец":
+        ui_status.text = "владельца нельзя исключить"
+        return
+    if target_role == "Администратор" and actor_role != "Владелец":
+        ui_status.text = "администратор может исключать только игроков"
+        return
+    rpc_id(target_id, "client_kicked")
+    room_members.erase(target_id)
+    if remote_players.has(target_id):
+        remote_players[target_id].queue_free()
+        remote_players.erase(target_id)
+    rpc("client_roster", room_members)
+    ui_status.text = "%s исключён из комнаты" % nickname
 
 @rpc("authority", "reliable")
 func client_kicked() -> void:
@@ -497,16 +503,22 @@ func _demote_target() -> void:
     if active_role != "Владелец":
         return
     var nickname := target_input.text.strip_edges()
-    if accounts.users.has(nickname) and accounts.current_role == "Владелец":
-        accounts.set_role(nickname, "Игрок")
-        ui_status.text = "роль %s изменена на игрока" % nickname
+    if nickname.is_empty():
+        ui_status.text = "введи ник игрока"
         return
-    for peer_id in room_members:
-        if str(room_members[peer_id].get("nickname", "")) == nickname and multiplayer.is_server():
-            room_members[peer_id]["role"] = "Игрок"
-            rpc("client_roster", room_members)
-            ui_status.text = "%s теперь игрок" % nickname
-            return
+    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+        for peer_id in room_members:
+            if str(room_members[peer_id].get("nickname", "")) == nickname and int(peer_id) != 1:
+                room_members[peer_id]["role"] = "Игрок"
+                rpc("client_roster", room_members)
+                ui_status.text = "%s теперь игрок" % nickname
+                return
+    if accounts.users.has(nickname) and accounts.current_role == "Владелец":
+        if accounts.set_role(nickname, "Игрок"):
+            ui_status.text = "роль %s изменена на игрока" % nickname
+        else:
+            ui_status.text = "не удалось изменить локальную роль"
+        return
     ui_status.text = "игрок с таким ником не найден"
 
 func _jump() -> void:
@@ -528,6 +540,7 @@ func _physics_process(delta: float) -> void:
     player.velocity.z = input.y * SPEED
     if player.is_on_floor():
         on_floor = true
+        velocity_y = 0.0
         if Input.is_key_pressed(KEY_SPACE):
             _jump()
     else:
@@ -535,6 +548,9 @@ func _physics_process(delta: float) -> void:
         velocity_y -= 22.0 * delta
     player.velocity.y = velocity_y
     player.move_and_slide()
+    if player.is_on_floor() and velocity_y < 0.0:
+        velocity_y = 0.0
+        on_floor = true
     net_sync_timer += delta
     if multiplayer.multiplayer_peer != null and net_sync_timer >= 0.08:
         net_sync_timer = 0.0
