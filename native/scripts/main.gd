@@ -52,7 +52,11 @@ var face_picker: FileDialog
 var avatar_torso: MeshInstance3D
 var avatar_head: MeshInstance3D
 var avatar_face: MeshInstance3D
+var avatar_hat: MeshInstance3D
+var avatar_skin_parts: Array[MeshInstance3D] = []
 var avatar_color := Color("#62e5ff")
+var avatar_skin_color := Color("#e6b995")
+var avatar_hat_style := 0
 var editor_mode := false
 var placed_blocks: Array[Dictionary] = []
 const MAP_SAVE_PATH := "user://nexus_map.json"
@@ -161,7 +165,20 @@ func _build_player() -> void:
     avatar_head.mesh = head_mesh
     avatar_head.position = Vector3(0, 1.58, 0)
     avatar_head.material_override = _mat(Color("#e6b995"), 0.08)
+    avatar_head.material_override = _mat(avatar_skin_color, 0.08)
+    avatar_skin_parts.append(avatar_head)
     avatar.add_child(avatar_head)
+
+    avatar_hat = MeshInstance3D.new()
+    var hat_mesh := CylinderMesh.new()
+    hat_mesh.top_radius = 0.22
+    hat_mesh.bottom_radius = 0.32
+    hat_mesh.height = 0.18
+    avatar_hat.mesh = hat_mesh
+    avatar_hat.position.y = 1.88
+    avatar_hat.material_override = _mat(Color("#ffcf70"), 0.25)
+    avatar_hat.visible = false
+    avatar.add_child(avatar_hat)
 
     var face_mesh := QuadMesh.new()
     face_mesh.size = Vector2(0.32, 0.25)
@@ -188,7 +205,8 @@ func _build_player() -> void:
         arm.mesh = arm_mesh
         arm.position = Vector3(side * 0.49, 0.9, 0)
         arm.rotation.z = side * -0.12
-        arm.material_override = _mat(Color("#e6b995"), 0.08)
+        arm.material_override = _mat(avatar_skin_color, 0.08)
+        avatar_skin_parts.append(arm)
         avatar.add_child(arm)
 
     var collision := CollisionShape3D.new()
@@ -440,16 +458,35 @@ func _build_hub() -> void:
     _add_avatar_color_button(colors, "фиолетовый", Color("#a78bfa"))
     _add_avatar_color_button(colors, "зелёный", Color("#52d6a0"))
 
+    var skin_title := Label.new()
+    skin_title.text = "ЦВЕТ КОЖИ"
+    skin_title.position = Vector2(24, 164)
+    avatar_screen.add_child(skin_title)
+    var skin_colors := HBoxContainer.new()
+    skin_colors.position = Vector2(24, 190)
+    skin_colors.add_theme_constant_override("separation", 8)
+    avatar_screen.add_child(skin_colors)
+    _add_skin_button(skin_colors, "светлый", Color("#f1cfad"))
+    _add_skin_button(skin_colors, "средний", Color("#c58e68"))
+    _add_skin_button(skin_colors, "тёмный", Color("#80543c"))
+
+    var hat_button := Button.new()
+    hat_button.text = "НАДЕТЬ / СНЯТЬ КЕПКУ"
+    hat_button.position = Vector2(24, 242)
+    hat_button.custom_minimum_size = Vector2(290, 42)
+    hat_button.pressed.connect(_toggle_avatar_hat)
+    avatar_screen.add_child(hat_button)
+
     var photo := Button.new()
     photo.text = "ЗАГРУЗИТЬ ФОТО НА ЛИЦО"
-    photo.position = Vector2(24, 176)
+    photo.position = Vector2(24, 296)
     photo.custom_minimum_size = Vector2(290, 48)
     photo.pressed.connect(_open_face_picker)
     avatar_screen.add_child(photo)
 
     var back := Button.new()
     back.text = "← НАЗАД"
-    back.position = Vector2(24, 244)
+    back.position = Vector2(24, 356)
     back.custom_minimum_size = Vector2(140, 44)
     back.pressed.connect(func():
         avatar_screen.hide()
@@ -624,6 +661,26 @@ func _set_avatar_color(color: Color) -> void:
         avatar_torso.material_override = _mat(color, 0.35)
     _save_avatar_settings()
 
+func _add_skin_button(parent: HBoxContainer, caption: String, color: Color) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(86, 40)
+    button.pressed.connect(func(): _set_avatar_skin(color))
+    parent.add_child(button)
+
+func _set_avatar_skin(color: Color) -> void:
+    avatar_skin_color = color
+    for part in avatar_skin_parts:
+        if is_instance_valid(part):
+            part.material_override = _mat(color, 0.08)
+    _save_avatar_settings()
+
+func _toggle_avatar_hat() -> void:
+    avatar_hat_style = 0 if avatar_hat_style > 0 else 1
+    if avatar_hat:
+        avatar_hat.visible = avatar_hat_style > 0
+    _save_avatar_settings()
+
 func _open_face_picker() -> void:
     face_picker.popup_centered(Vector2i(640, 480))
 
@@ -645,7 +702,12 @@ func _set_avatar_face(path: String) -> void:
     _save_avatar_settings()
 
 func _save_avatar_settings() -> void:
-    var data := {"shirt_color": avatar_color.to_html(true), "face_path": "user://nexus_face.png" if FileAccess.file_exists("user://nexus_face.png") else ""}
+    var data := {
+        "shirt_color": avatar_color.to_html(true),
+        "skin_color": avatar_skin_color.to_html(true),
+        "hat_style": avatar_hat_style,
+        "face_path": "user://nexus_face.png" if FileAccess.file_exists("user://nexus_face.png") else ""
+    }
     var file := FileAccess.open("user://nexus_avatar.json", FileAccess.WRITE)
     if file:
         file.store_string(JSON.stringify(data))
@@ -660,8 +722,15 @@ func _load_avatar_settings() -> void:
     if not (data is Dictionary):
         return
     avatar_color = Color.from_string(str(data.get("shirt_color", "#62e5ffff")), Color("#62e5ff"))
+    avatar_skin_color = Color.from_string(str(data.get("skin_color", "#e6b995")), Color("#e6b995"))
+    avatar_hat_style = int(data.get("hat_style", 0))
     if avatar_torso:
         avatar_torso.material_override = _mat(avatar_color, 0.35)
+    for part in avatar_skin_parts:
+        if is_instance_valid(part):
+            part.material_override = _mat(avatar_skin_color, 0.08)
+    if avatar_hat:
+        avatar_hat.visible = avatar_hat_style > 0
     var face_path := str(data.get("face_path", ""))
     if not face_path.is_empty() and FileAccess.file_exists(face_path):
         var photo := Image.new()
@@ -1024,8 +1093,6 @@ func _place_custom_block() -> void:
     ui_status.text = "платформа добавлена · всего: %d" % placed_blocks.size()
 
 func _save_custom_blocks() -> void:
-    if active_role not in ["Владелец", "Администратор"]:
-        return
     var file := FileAccess.open(MAP_SAVE_PATH, FileAccess.WRITE)
     if file == null:
         ui_status.text = "не удалось сохранить карту"
