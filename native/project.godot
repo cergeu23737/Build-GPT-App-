@@ -6,7 +6,7 @@ config/name="NEXUS"
 config/icon="res://icon.svg"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="Local 3D game platform prototype"
+config/description="NEXUS local 3D game platform"
 
 [display]
 window/size/viewport_width=1280
