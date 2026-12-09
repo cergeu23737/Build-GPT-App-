@@ -89,7 +89,7 @@ class NexusGame(ShowBase):
         })
 
     def build_level(self):
-        self.cube("start-island", (0, 0, -0.35), (5, 5, 0.35), (0.12, 0.2, 0.36, 1))
+        self.add_platform("start-island", (0, 0, -0.35), (5, 5, 0.35), (0.12, 0.2, 0.36, 1))
         self.add_platform("checkpoint-1", (0, 5, 0), (1.7, 1.5, 0.25), (0.1, 0.85, 0.72, 1))
         self.add_platform("moving-1", (2.5, 8, 0.3), (1.5, 1.5, 0.25), (0.25, 0.65, 1, 1), "moving", 1.7)
         self.add_platform("vanish-1", (0, 11, 0.6), (1.5, 1.5, 0.25), (1, 0.45, 0.35, 1), "vanish")
