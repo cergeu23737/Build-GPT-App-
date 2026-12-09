@@ -35,7 +35,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-On first launch, create a local nickname. The profile is stored in `nexus_data/nexus.db`.
+On first launch, a local `Player` profile is created automatically and stored in `nexus_data/nexus.db`. The prototype uses a default nickname so the windowed EXE does not wait for hidden console input.
 
 ## LAN room server
 
