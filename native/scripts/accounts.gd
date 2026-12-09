@@ -38,7 +38,7 @@ func login(nickname: String) -> bool:
     return true
 
 func set_role(nickname: String, role: String) -> bool:
-    if current_role != "Владелец" or not users.has(nickname):
+    if current_role != "Владелец" or not users.has(nickname) or nickname == current_name:
         return false
     if role not in ["Администратор", "Игрок"]:
         return false
