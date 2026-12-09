@@ -40,7 +40,6 @@ func _ready() -> void:
     _build_ui()
     multiplayer.peer_connected.connect(_peer_connected)
     multiplayer.connected_to_server.connect(_connected_to_server)
-    multiplayer.connected_to_server.connect(_connected_to_server)
     multiplayer.peer_disconnected.connect(_peer_disconnected)
     ui_status.text = "автономный режим · интернет не требуется"
 
@@ -215,11 +214,6 @@ func _build_ui() -> void:
     kick_btn.pressed.connect(_kick_target)
     kick_btn.hide()
     controls.add_child(kick_btn)
-    var demote_btn := Button.new()
-    demote_btn.text = "снять права администратора"
-    demote_btn.pressed.connect(_demote_target)
-    controls.add_child(demote_btn)
-
     var login := PanelContainer.new()
     login.set_anchors_preset(Control.PRESET_CENTER)
     login.position = Vector2(-150, -100)
@@ -247,7 +241,11 @@ func _build_ui() -> void:
     _add_touch_button("▶", Vector2(158, -90), Vector2(64, 64), func(v): touch_right = v)
     _add_touch_button("▲", Vector2(89, -158), Vector2(64, 64), func(v): touch_forward = v)
     _add_touch_button("▼", Vector2(89, -22), Vector2(64, 64), func(v): touch_back = v)
-    _add_touch_button("ПРЫЖОК", Vector2(-112, -80), Vector2(100, 72), func(v): if v: _jump())
+    _add_touch_button("ПРЫЖОК", Vector2(-112, -80), Vector2(100, 72), _touch_jump)
+
+func _touch_jump(pressed: bool) -> void:
+    if pressed:
+        _jump()
 
 func _add_touch_button(caption: String, offset: Vector2, size: Vector2, callback: Callable) -> void:
     var button := Button.new()
