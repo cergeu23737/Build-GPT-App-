@@ -298,7 +298,12 @@ func _host_room() -> void:
         if control is Button and control.text in ["снять права администратора", "исключить игрока из комнаты"]:
             control.visible = true
     room_name = "NEXUS-%s" % str(randi_range(100, 999))
-    ui_status.text = "хост комнаты %s · порт %d · сообщи свой LAN-IP друзьям" % [room_name, PORT]
+    var local_ips: Array[String] = []
+    for address in IP.get_local_addresses():
+        if address.find(":") == -1 and not address.begins_with("127."):
+            local_ips.append(address)
+    var ip_text := ", ".join(local_ips) if not local_ips.is_empty() else "IP не найден"
+    ui_status.text = "хост %s · %s · порт %d" % [room_name, ip_text, PORT]
     _refresh_chat("комната создана на этом устройстве.")
 
 func _join_room(address: String) -> void:
