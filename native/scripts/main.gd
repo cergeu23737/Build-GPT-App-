@@ -25,6 +25,8 @@ var touch_back := false
 var touch_left := false
 var touch_right := false
 var ui_status: Label
+var fps_label: Label
+var fps_elapsed := 0.0
 var chat_log: RichTextLabel
 var chat_input: LineEdit
 var target_input: LineEdit
@@ -149,6 +151,10 @@ func _build_ui() -> void:
     top.position = Vector2(18, 14)
     top.add_theme_font_size_override("font_size", 20)
     game_ui.add_child(top)
+    fps_label = Label.new()
+    fps_label.position = Vector2(270, 17)
+    fps_label.add_theme_font_size_override("font_size", 14)
+    game_ui.add_child(fps_label)
 
     ui_status = Label.new()
     ui_status.position = Vector2(18, 46)
@@ -591,9 +597,12 @@ func _physics_process(delta: float) -> void:
                         if child is CollisionShape3D:
                             child.disabled = false
 
-func _process(_delta: float) -> void:
-    if multiplayer.multiplayer_peer != null and multiplayer.is_server():
-        pass
+func _process(delta: float) -> void:
+    fps_elapsed += delta
+    if fps_elapsed >= 0.5:
+        fps_elapsed = 0.0
+        if fps_label:
+            fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
 
 func _refresh_chat(message: String) -> void:
     if chat_log:
