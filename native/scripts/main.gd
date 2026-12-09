@@ -35,6 +35,7 @@ var role_label: Label
 var role_button: Button
 var login_panel: PanelContainer
 var game_ui: Control
+var touch_controls: Array[Control] = []
 
 func _ready() -> void:
     _build_world()
@@ -257,6 +258,8 @@ func _add_touch_button(caption: String, offset: Vector2, size: Vector2, callback
     var button := Button.new()
     button.text = caption
     button.custom_minimum_size = size
+    button.hide()
+    touch_controls.append(button)
     button.anchor_left = 0.0 if offset.x >= 0 else 1.0
     button.anchor_right = button.anchor_left
     button.anchor_top = 1.0
@@ -283,6 +286,8 @@ func _login() -> void:
             child.visible = is_owner
         if child is Button and child.text == "исключить игрока из комнаты":
             child.visible = is_staff
+    for touch_control in touch_controls:
+        touch_control.show()
     ui_status.text = "профиль сохранён локально · %s" % accounts.current_name
 
 func _host_room() -> void:
@@ -571,17 +576,21 @@ func _physics_process(delta: float) -> void:
     if player.global_position.z > 19 and player.global_position.y > 0.5:
         ui_status.text = "ФИНИШ! уровень пройден."
     if player.is_on_floor():
-        var floor_node = player.get_last_slide_collision().get_collider() if player.get_slide_collision_count() > 0 else null
-        if floor_node is StaticBody3D and floor_node.name.contains("Чекпоинт"):
-            checkpoint = player.global_position + Vector3(0, 0.15, 0)
-        if floor_node is StaticBody3D and floor_node.name == "Исчезающая":
-            for platform_item in platforms:
-                if platform_item.node == floor_node and platform_item.hidden <= 0:
-                    platform_item.hidden = 2.0
-                    floor_node.visible = false
-                    for child in floor_node.get_children():
-                        if child is CollisionShape3D:
-                            child.disabled = true
+        for collision_index in range(player.get_slide_collision_count()):
+            var floor_collision := player.get_slide_collision(collision_index)
+            var floor_node = floor_collision.get_collider()
+            if floor_collision.get_normal().y < 0.65 or not floor_node is StaticBody3D:
+                continue
+            if floor_node.name.contains("Чекпоинт"):
+                checkpoint = player.global_position + Vector3(0, 0.15, 0)
+            if floor_node.name == "Исчезающая":
+                for platform_item in platforms:
+                    if platform_item.node == floor_node and platform_item.hidden <= 0:
+                        platform_item.hidden = 2.0
+                        floor_node.visible = false
+                        for child in floor_node.get_children():
+                            if child is CollisionShape3D:
+                                child.disabled = true
     camera.global_position = player.global_position + Vector3(0, 5, -9)
     camera.look_at(player.global_position + Vector3(0, 1, 3), Vector3.UP)
     for item in platforms:
