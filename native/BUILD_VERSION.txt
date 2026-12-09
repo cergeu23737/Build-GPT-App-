@@ -1,0 +1,2 @@
+NEXUS 0.2.0
+Native Godot project build marker.
