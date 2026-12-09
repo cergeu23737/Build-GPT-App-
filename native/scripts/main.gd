@@ -18,6 +18,7 @@ var room_members: Dictionary = {}
 var remote_players: Dictionary = {}
 var net_sync_timer := 0.0
 var room_name := "LOCAL"
+var active_role := "Игрок"
 var move_vector := Vector2.ZERO
 var touch_forward := false
 var touch_back := false
@@ -267,9 +268,10 @@ func _login() -> void:
         return
     started = true
     login_panel.hide()
-    role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, accounts.current_role]
-    var is_owner := accounts.current_role == "Владелец"
-    var is_staff := accounts.current_role in ["Владелец", "Администратор"]
+    active_role = accounts.current_role
+    role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, active_role]
+    var is_owner := active_role == "Владелец"
+    var is_staff := active_role in ["Владелец", "Администратор"]
     role_button.visible = is_owner
     target_input.visible = is_staff
     for child in role_button.get_parent().get_children():
@@ -369,6 +371,16 @@ func server_register(nickname: String) -> void:
 func client_roster(roster: Dictionary) -> void:
     room_members = roster
     for peer_id in roster:
+        if int(peer_id) == multiplayer.get_unique_id():
+            active_role = str(roster[peer_id].get("role", "Игрок"))
+            role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, active_role]
+            var staff := active_role in ["Владелец", "Администратор"]
+            target_input.visible = staff
+            for control in role_button.get_parent().get_children():
+                if control is Button and control.text == "исключить игрока из комнаты":
+                    control.visible = staff
+                if control is Button and control.text in ["назначить администратором", "снять права администратора"]:
+                    control.visible = active_role == "Владелец"
         if int(peer_id) != multiplayer.get_unique_id():
             _ensure_remote_avatar(int(peer_id))
     var names: Array[String] = []
@@ -402,7 +414,7 @@ func _send_chat() -> void:
     chat_input.clear()
 
 func _promote_target() -> void:
-    if accounts.current_role != "Владелец":
+    if active_role != "Владелец":
         ui_status.text = "только владелец может назначать администраторов"
         return
     var nickname := target_input.text.strip_edges()
@@ -419,7 +431,7 @@ func _promote_target() -> void:
     ui_status.text = "игрок с таким ником не найден"
 
 func _kick_target() -> void:
-    if accounts.current_role not in ["Владелец", "Администратор"]:
+    if active_role not in ["Владелец", "Администратор"]:
         return
     var nickname := target_input.text.strip_edges()
     if nickname.is_empty():
@@ -431,7 +443,7 @@ func _kick_target() -> void:
         else:
             ui_status.text = "сначала подключись к комнате"
         return
-    _server_kick_by_name(nickname, accounts.current_role)
+    _server_kick_by_name(nickname, active_role)
 
 @rpc("any_peer", "reliable")
 func server_kick_request(nickname: String) -> void:
