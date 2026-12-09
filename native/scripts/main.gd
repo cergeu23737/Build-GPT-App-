@@ -15,6 +15,8 @@ var elapsed := 0.0
 var platforms: Array[Dictionary] = []
 var checkpoint := Vector3(0, 0.9, 0)
 var room_members: Dictionary = {}
+var remote_players: Dictionary = {}
+var net_sync_timer := 0.0
 var room_name := "LOCAL"
 var move_vector := Vector2.ZERO
 var touch_forward := false
@@ -195,14 +197,17 @@ func _build_ui() -> void:
 
     target_input = LineEdit.new()
     target_input.placeholder_text = "ник игрока для управления ролью"
+    target_input.hide()
     controls.add_child(target_input)
     role_button = Button.new()
     role_button.text = "назначить администратором"
     role_button.pressed.connect(_promote_target)
+    role_button.hide()
     controls.add_child(role_button)
     var demote_btn := Button.new()
     demote_btn.text = "снять права администратора"
     demote_btn.pressed.connect(_demote_target)
+    demote_btn.hide()
     controls.add_child(demote_btn)
     var demote_btn := Button.new()
     demote_btn.text = "снять права администратора"
@@ -260,6 +265,9 @@ func _login() -> void:
     role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, accounts.current_role]
     role_button.visible = accounts.current_role == "Владелец"
     target_input.visible = accounts.current_role == "Владелец"
+    for child in role_button.get_parent().get_children():
+        if child is Button and child.text == "снять права администратора":
+            child.visible = accounts.current_role == "Владелец"
     ui_status.text = "профиль сохранён локально · %s" % accounts.current_name
 
 func _host_room() -> void:
@@ -295,10 +303,14 @@ func _join_room(address: String) -> void:
 func _peer_connected(id: int) -> void:
     if multiplayer.is_server():
         room_members[id] = {"nickname": "Игрок-%d" % id, "role": "Игрок"}
+        _ensure_remote_avatar(id)
         rpc("client_roster", room_members)
 
 func _peer_disconnected(id: int) -> void:
     room_members.erase(id)
+    if remote_players.has(id):
+        remote_players[id].queue_free()
+        remote_players.erase(id)
     if multiplayer.is_server():
         rpc("client_roster", room_members)
     _refresh_chat("игрок отключился.")
@@ -306,18 +318,50 @@ func _peer_disconnected(id: int) -> void:
 func _connected_to_server() -> void:
     rpc_id(1, "server_register", accounts.current_name)
 
+func _ensure_remote_avatar(peer_id: int) -> void:
+    if remote_players.has(peer_id):
+        return
+    var avatar := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.34
+    capsule.height = 1.45
+    avatar.mesh = capsule
+    avatar.material_override = _mat(Color("#ffcf70"), 0.35)
+    avatar.position = Vector3(0, 1, 0)
+    add_child(avatar)
+    remote_players[peer_id] = avatar
+
+@rpc("any_peer", "unreliable")
+func server_position(position: Vector3) -> void:
+    if not multiplayer.is_server():
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if room_members.has(sender):
+        rpc("client_position", sender, position)
+
+@rpc("authority", "call_local", "unreliable")
+func client_position(peer_id: int, position: Vector3) -> void:
+    if peer_id == multiplayer.get_unique_id():
+        return
+    _ensure_remote_avatar(peer_id)
+    remote_players[peer_id].global_position = position
+
 @rpc("any_peer", "reliable")
 func server_register(nickname: String) -> void:
     if not multiplayer.is_server():
         return
     var id := multiplayer.get_remote_sender_id()
     room_members[id] = {"nickname": nickname.substr(0, 20), "role": "Игрок"}
+    _ensure_remote_avatar(id)
     rpc("client_roster", room_members)
     rpc_id(id, "client_roster", room_members)
 
 @rpc("authority", "call_local", "reliable")
 func client_roster(roster: Dictionary) -> void:
     room_members = roster
+    for peer_id in roster:
+        if int(peer_id) != multiplayer.get_unique_id():
+            _ensure_remote_avatar(int(peer_id))
     var names: Array[String] = []
     for item in roster.values():
         names.append("%s [%s]" % [item.nickname, item.role])
@@ -407,6 +451,13 @@ func _physics_process(delta: float) -> void:
         velocity_y -= 22.0 * delta
     player.velocity.y = velocity_y
     player.move_and_slide()
+    net_sync_timer += delta
+    if multiplayer.multiplayer_peer != null and net_sync_timer >= 0.08:
+        net_sync_timer = 0.0
+        if multiplayer.is_server():
+            rpc("client_position", 1, player.global_position)
+        else:
+            rpc_id(1, "server_position", player.global_position)
     if player.global_position.y < -8:
         player.global_position = checkpoint
         player.velocity = Vector3.ZERO
