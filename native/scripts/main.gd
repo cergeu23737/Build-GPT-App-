@@ -550,20 +550,6 @@ func _physics_process(delta: float) -> void:
                             child.disabled = true
     camera.global_position = player.global_position + Vector3(0, 5, -9)
     camera.look_at(player.global_position + Vector3(0, 1, 3), Vector3.UP)
-    if player.is_on_floor():
-        var floor_node = player.get_last_slide_collision().get_collider() if player.get_slide_collision_count() > 0 else null
-        if floor_node is StaticBody3D and floor_node.name.contains("Чекпоинт"):
-            checkpoint = player.global_position + Vector3(0, 0.15, 0)
-        if floor_node is StaticBody3D and floor_node.name == "Исчезающая":
-            for platform_item in platforms:
-                if platform_item.node == floor_node and platform_item.hidden <= 0:
-                    platform_item.hidden = 2.0
-                    floor_node.visible = false
-                    for child in floor_node.get_children():
-                        if child is CollisionShape3D:
-                            child.disabled = true
-    camera.global_position = player.global_position + Vector3(0, 5, -9)
-    camera.look_at(player.global_position + Vector3(0, 1, 3), Vector3.UP)
     for item in platforms:
         var body: StaticBody3D = item.node
         if item.kind == "moving":
