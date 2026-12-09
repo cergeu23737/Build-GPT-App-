@@ -289,7 +289,14 @@ func _host_room() -> void:
         ui_status.text = "не удалось создать комнату: %s" % error
         return
     multiplayer.multiplayer_peer = peer
-    room_members[1] = {"nickname": accounts.current_name, "role": accounts.current_role}
+    room_members[1] = {"nickname": accounts.current_name, "role": "Владелец"}
+    active_role = "Владелец"
+    role_label.text = "ИГРОК: %s  ·  РОЛЬ: Владелец" % accounts.current_name
+    role_button.visible = true
+    target_input.visible = true
+    for control in role_button.get_parent().get_children():
+        if control is Button and control.text in ["снять права администратора", "исключить игрока из комнаты"]:
+            control.visible = true
     room_name = "NEXUS-%s" % str(randi_range(100, 999))
     ui_status.text = "хост комнаты %s · порт %d · сообщи свой LAN-IP друзьям" % [room_name, PORT]
     _refresh_chat("комната создана на этом устройстве.")
@@ -480,10 +487,10 @@ func client_kicked() -> void:
     ui_status.text = "тебя исключили из комнаты администратором"
 
 func _demote_target() -> void:
-    if accounts.current_role != "Владелец":
+    if active_role != "Владелец":
         return
     var nickname := target_input.text.strip_edges()
-    if accounts.users.has(nickname):
+    if accounts.users.has(nickname) and accounts.current_role == "Владелец":
         accounts.set_role(nickname, "Игрок")
         ui_status.text = "роль %s изменена на игрока" % nickname
         return
