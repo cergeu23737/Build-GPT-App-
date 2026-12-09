@@ -428,9 +428,11 @@ func _promote_target() -> void:
         ui_status.text = "только владелец может назначать администраторов"
         return
     var nickname := target_input.text.strip_edges()
-    if accounts.users.has(nickname):
-        accounts.set_role(nickname, "Администратор")
-        ui_status.text = "%s теперь администратор на этом устройстве" % nickname
+    if accounts.users.has(nickname) and accounts.current_role == "Владелец":
+        if accounts.set_role(nickname, "Администратор"):
+            ui_status.text = "%s теперь администратор на этом устройстве" % nickname
+        else:
+            ui_status.text = "не удалось изменить локальную роль"
         return
     for peer_id in room_members:
         if str(room_members[peer_id].get("nickname", "")) == nickname and multiplayer.is_server():
