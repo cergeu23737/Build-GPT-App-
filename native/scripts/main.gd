@@ -97,6 +97,9 @@ func _build_world() -> void:
     sun.shadow_enabled = false
     add_child(sun)
 
+    _build_obby_level()
+
+func _build_obby_level() -> void:
     _platform("Старт", Vector3(0, -0.45, 0), Vector3(8, 0.8, 8), Color("#203b60"))
     _platform("Чекпоинт 1", Vector3(0, 0, 5), Vector3(2.4, 0.45, 2), Color("#25d9b0"))
     _platform("Движущаяся 1", Vector3(2.8, 0.35, 8), Vector3(2, 0.45, 2), Color("#328fe8"), "moving")
@@ -105,6 +108,7 @@ func _build_world() -> void:
     _platform("Чекпоинт 2", Vector3(0, 1.15, 17), Vector3(2.5, 0.5, 2.5), Color("#25d9b0"))
     _platform("Финиш", Vector3(0, 1.8, 21), Vector3(3.5, 0.5, 3), Color("#ffd36c"))
     var portal := MeshInstance3D.new()
+    portal.name = "FinishPortal"
     var ring := TorusMesh.new()
     ring.inner_radius = 0.9
     ring.outer_radius = 1.08
@@ -113,6 +117,25 @@ func _build_world() -> void:
     portal.material_override = _mat(Color("#62f4d0"), 1.8)
     add_child(portal)
     _load_custom_blocks()
+
+func _clear_world_geometry() -> void:
+    for item in platforms.duplicate():
+        var body: StaticBody3D = item.node
+        if is_instance_valid(body):
+            body.queue_free()
+    platforms.clear()
+    placed_blocks.clear()
+    var portal := get_node_or_null("FinishPortal")
+    if portal:
+        portal.queue_free()
+
+func _build_sandbox_world() -> void:
+    _clear_world_geometry()
+    _platform("Площадка мира", Vector3(0, -0.45, 0), Vector3(14, 0.8, 14), Color("#203b60"))
+    checkpoint = Vector3(0, 0.9, 0)
+    player.global_position = checkpoint
+    player.velocity = Vector3.ZERO
+
 
 func _mat(color: Color, emission := 0.15) -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
@@ -593,7 +616,7 @@ func _create_world_from_hub() -> void:
     if world_name.is_empty():
         world_name = "Мой мир"
     world_name_input.text = world_name
-    _clear_custom_blocks()
+    _build_sandbox_world()
     world_library[world_name] = []
     _save_world_library()
     worlds_screen.hide()
@@ -608,7 +631,7 @@ func _create_world_from_hub() -> void:
     ui_status.text = "создан мир «%s» · добавляй платформы" % world_name
 
 func _open_saved_world(world_name: String) -> void:
-    _clear_custom_blocks()
+    _build_sandbox_world()
     var entries = world_library.get(world_name, [])
     if entries is Array:
         for entry in entries:
@@ -627,7 +650,7 @@ func _open_saved_world(world_name: String) -> void:
 func _clear_custom_blocks() -> void:
     for item in platforms.duplicate():
         var body: StaticBody3D = item.node
-        if is_instance_valid(body) and body.name.begins_with("Моя платформа"):
+        if is_instance_valid(body) and str(body.name).begins_with("Моя платформа"):
             body.queue_free()
             platforms.erase(item)
     placed_blocks.clear()
@@ -638,10 +661,18 @@ func _refresh_hub_profile() -> void:
         profile.text = "%s  ·  %s" % [accounts.current_name, active_role]
 
 func _start_game() -> void:
+    _clear_world_geometry()
+    _build_obby_level()
+    checkpoint = Vector3(0, 0.9, 0)
+    player.global_position = checkpoint
+    player.velocity = Vector3.ZERO
     hub_screen.hide()
     avatar_screen.hide()
+    worlds_screen.hide()
     game_ui.show()
     started = true
+    editor_mode = false
+    add_block_button.hide()
     ui_status.text = "ты в игре · NEXUS Obby"
 
 func _show_avatar_editor() -> void:
