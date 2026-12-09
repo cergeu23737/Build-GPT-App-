@@ -13,7 +13,7 @@ var on_floor := false
 var started := false
 var elapsed := 0.0
 var platforms: Array[Dictionary] = []
-var checkpoint := Vector3(0, 0, 1.0)
+var checkpoint := Vector3(0, 0.9, 0)
 var room_members: Dictionary = {}
 var room_name := "LOCAL"
 var move_vector := Vector2.ZERO
@@ -36,6 +36,7 @@ func _ready() -> void:
     _build_player()
     _build_ui()
     multiplayer.peer_connected.connect(_peer_connected)
+    multiplayer.connected_to_server.connect(_connected_to_server)
     multiplayer.peer_disconnected.connect(_peer_disconnected)
     ui_status.text = "автономный режим · интернет не требуется"
 
@@ -62,19 +63,19 @@ func _build_world() -> void:
     sun.shadow_enabled = true
     add_child(sun)
 
-    _platform("Старт", Vector3(0, -1, -0.45), Vector3(8, 8, 0.8), Color("#203b60"))
-    _platform("Чекпоинт 1", Vector3(0, 5, 0), Vector3(2.4, 2, 0.45), Color("#25d9b0"))
-    _platform("Движущаяся 1", Vector3(2.8, 8, 0.35), Vector3(2, 2, 0.45), Color("#328fe8"), "moving")
-    _platform("Исчезающая", Vector3(0, 11, 0.7), Vector3(2, 2, 0.45), Color("#ff805e"), "vanish")
-    _platform("Движущаяся 2", Vector3(-2.8, 14, 1), Vector3(2, 2, 0.45), Color("#9875ff"), "moving")
-    _platform("Чекпоинт 2", Vector3(0, 17, 1.15), Vector3(2.5, 2.5, 0.5), Color("#25d9b0"))
-    _platform("Финиш", Vector3(0, 21, 1.8), Vector3(3.5, 3, 0.5), Color("#ffd36c"))
+    _platform("Старт", Vector3(0, -0.45, 0), Vector3(8, 0.8, 8), Color("#203b60"))
+    _platform("Чекпоинт 1", Vector3(0, 0, 5), Vector3(2.4, 0.45, 2), Color("#25d9b0"))
+    _platform("Движущаяся 1", Vector3(2.8, 0.35, 8), Vector3(2, 0.45, 2), Color("#328fe8"), "moving")
+    _platform("Исчезающая", Vector3(0, 0.7, 11), Vector3(2, 0.45, 2), Color("#ff805e"), "vanish")
+    _platform("Движущаяся 2", Vector3(-2.8, 1, 14), Vector3(2, 0.45, 2), Color("#9875ff"), "moving")
+    _platform("Чекпоинт 2", Vector3(0, 1.15, 17), Vector3(2.5, 0.5, 2.5), Color("#25d9b0"))
+    _platform("Финиш", Vector3(0, 1.8, 21), Vector3(3.5, 0.5, 3), Color("#ffd36c"))
     var portal := MeshInstance3D.new()
     var ring := TorusMesh.new()
     ring.inner_radius = 0.9
     ring.outer_radius = 1.08
     portal.mesh = ring
-    portal.position = Vector3(0, 22, 3.1)
+    portal.position = Vector3(0, 3.1, 22)
     portal.material_override = _mat(Color("#62f4d0"), 1.8)
     add_child(portal)
 
@@ -128,10 +129,10 @@ func _build_player() -> void:
     add_child(player)
 
     camera = Camera3D.new()
-    camera.position = Vector3(0, -9, 5)
-    camera.rotation_degrees.x = -18
     camera.current = true
-    player.add_child(camera)
+    add_child(camera)
+    camera.global_position = player.global_position + Vector3(0, 5, -9)
+    camera.look_at(player.global_position + Vector3(0, 1, 3), Vector3.UP)
 
 func _build_ui() -> void:
     var layer := CanvasLayer.new()
@@ -198,6 +199,10 @@ func _build_ui() -> void:
     role_button.text = "назначить администратором"
     role_button.pressed.connect(_promote_target)
     controls.add_child(role_button)
+    var demote_btn := Button.new()
+    demote_btn.text = "снять права администратора"
+    demote_btn.pressed.connect(_demote_target)
+    controls.add_child(demote_btn)
 
     var login := PanelContainer.new()
     login.set_anchors_preset(Control.PRESET_CENTER)
@@ -343,10 +348,33 @@ func _promote_target() -> void:
         ui_status.text = "только владелец может назначать администраторов"
         return
     var nickname := target_input.text.strip_edges()
-    if not accounts.set_role(nickname, "Администратор"):
-        ui_status.text = "этот ник не найден среди локальных профилей"
+    if accounts.users.has(nickname):
+        accounts.set_role(nickname, "Администратор")
+        ui_status.text = "%s теперь администратор на этом устройстве" % nickname
         return
-    ui_status.text = "%s теперь администратор на этом устройстве" % nickname
+    for peer_id in room_members:
+        if str(room_members[peer_id].get("nickname", "")) == nickname and multiplayer.is_server():
+            room_members[peer_id]["role"] = "Администратор"
+            rpc("client_roster", room_members)
+            ui_status.text = "%s назначен администратором комнаты" % nickname
+            return
+    ui_status.text = "игрок с таким ником не найден"
+
+func _demote_target() -> void:
+    if accounts.current_role != "Владелец":
+        return
+    var nickname := target_input.text.strip_edges()
+    if accounts.users.has(nickname):
+        accounts.set_role(nickname, "Игрок")
+        ui_status.text = "роль %s изменена на игрока" % nickname
+        return
+    for peer_id in room_members:
+        if str(room_members[peer_id].get("nickname", "")) == nickname and multiplayer.is_server():
+            room_members[peer_id]["role"] = "Игрок"
+            rpc("client_roster", room_members)
+            ui_status.text = "%s теперь игрок" % nickname
+            return
+    ui_status.text = "игрок с таким ником не найден"
 
 func _jump() -> void:
     if on_floor and started:
@@ -376,9 +404,24 @@ func _physics_process(delta: float) -> void:
     player.move_and_slide()
     if player.global_position.y < -8:
         player.global_position = checkpoint
+        player.velocity = Vector3.ZERO
         velocity_y = 0
-    if player.global_position.y > 19 and player.global_position.z > 0.5:
+    if player.global_position.z > 19 and player.global_position.y > 0.5:
         ui_status.text = "ФИНИШ! уровень пройден."
+    if player.is_on_floor():
+        var floor_node = player.get_last_slide_collision().get_collider() if player.get_slide_collision_count() > 0 else null
+        if floor_node is StaticBody3D and floor_node.name.contains("Чекпоинт"):
+            checkpoint = player.global_position + Vector3(0, 0.15, 0)
+        if floor_node is StaticBody3D and floor_node.name == "Исчезающая":
+            for platform_item in platforms:
+                if platform_item.node == floor_node and platform_item.hidden <= 0:
+                    platform_item.hidden = 2.0
+                    floor_node.visible = false
+                    for child in floor_node.get_children():
+                        if child is CollisionShape3D:
+                            child.disabled = true
+    camera.global_position = player.global_position + Vector3(0, 5, -9)
+    camera.look_at(player.global_position + Vector3(0, 1, 3), Vector3.UP)
     for item in platforms:
         var body: StaticBody3D = item.node
         if item.kind == "moving":
