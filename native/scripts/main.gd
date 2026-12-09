@@ -116,7 +116,6 @@ func _build_obby_level() -> void:
     portal.position = Vector3(0, 3.1, 22)
     portal.material_override = _mat(Color("#62f4d0"), 1.8)
     add_child(portal)
-    _load_custom_blocks()
 
 func _clear_world_geometry() -> void:
     for item in platforms.duplicate():
@@ -280,6 +279,10 @@ func _build_ui() -> void:
     var controls := VBoxContainer.new()
     panel.add_child(controls)
     game_ui.add_child(panel)
+    var menu_btn := Button.new()
+    menu_btn.text = "← ГЛАВНОЕ МЕНЮ"
+    menu_btn.pressed.connect(_return_to_hub)
+    controls.add_child(menu_btn)
     var room_title := Label.new()
     room_title.text = "ЛОКАЛЬНАЯ КОМНАТА"
     controls.add_child(room_title)
@@ -660,6 +663,14 @@ func _refresh_hub_profile() -> void:
     if profile:
         profile.text = "%s  ·  %s" % [accounts.current_name, active_role]
 
+func _return_to_hub() -> void:
+    started = false
+    editor_mode = false
+    game_ui.hide()
+    worlds_screen.hide()
+    avatar_screen.hide()
+    hub_screen.show()
+
 func _start_game() -> void:
     _clear_world_geometry()
     _build_obby_level()
@@ -673,6 +684,12 @@ func _start_game() -> void:
     started = true
     editor_mode = false
     add_block_button.hide()
+    if active_role in ["Владелец", "Администратор"]:
+        editor_button.show()
+        editor_button.text = "открыть редактор карт"
+    else:
+        editor_button.hide()
+    save_map_button.hide()
     ui_status.text = "ты в игре · NEXUS Obby"
 
 func _show_avatar_editor() -> void:
