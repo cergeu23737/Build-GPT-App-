@@ -54,6 +54,10 @@ var avatar_head: MeshInstance3D
 var avatar_face: MeshInstance3D
 var avatar_hat: MeshInstance3D
 var avatar_skin_parts: Array[MeshInstance3D] = []
+var avatar_preview_container: SubViewportContainer
+var avatar_preview_viewport: SubViewport
+var avatar_preview_root: Node3D
+var avatar_preview_model: Node3D
 var avatar_color := Color("#62e5ff")
 var avatar_skin_color := Color("#e6b995")
 var avatar_hat_style := 0
@@ -470,6 +474,28 @@ func _build_hub() -> void:
     avatar_title.add_theme_font_size_override("font_size", 26)
     avatar_screen.add_child(avatar_title)
 
+    avatar_preview_container = SubViewportContainer.new()
+    avatar_preview_container.position = Vector2(350, 105)
+    avatar_preview_container.size = Vector2(230, 330)
+    avatar_preview_container.stretch = true
+    avatar_screen.add_child(avatar_preview_container)
+    avatar_preview_viewport = SubViewport.new()
+    avatar_preview_viewport.size = Vector2i(460, 660)
+    avatar_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+    avatar_preview_container.add_child(avatar_preview_viewport)
+    avatar_preview_root = Node3D.new()
+    avatar_preview_viewport.add_child(avatar_preview_root)
+    var preview_camera := Camera3D.new()
+    preview_camera.position = Vector3(0, 1.2, -3.2)
+    preview_camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
+    preview_camera.current = true
+    avatar_preview_root.add_child(preview_camera)
+    var preview_light := DirectionalLight3D.new()
+    preview_light.rotation_degrees = Vector3(-35, -25, 0)
+    preview_light.light_energy = 1.4
+    avatar_preview_root.add_child(preview_light)
+    _refresh_avatar_preview()
+
     var preview := Label.new()
     preview.text = "выбери цвет одежды и своё лицо"
     preview.position = Vector2(26, 66)
@@ -703,10 +729,22 @@ func _add_avatar_color_button(parent: HBoxContainer, caption: String, color: Col
     button.pressed.connect(func(): _set_avatar_color(color))
     parent.add_child(button)
 
+func _refresh_avatar_preview() -> void:
+    if avatar_preview_root == null or player == null:
+        return
+    if is_instance_valid(avatar_preview_model):
+        avatar_preview_model.queue_free()
+    var source := player.get_node_or_null("AvatarModel") as Node3D
+    if source:
+        avatar_preview_model = source.duplicate() as Node3D
+        avatar_preview_model.position = Vector3(0, -0.05, 0)
+        avatar_preview_root.add_child(avatar_preview_model)
+
 func _set_avatar_color(color: Color) -> void:
     avatar_color = color
     if avatar_torso:
         avatar_torso.material_override = _mat(color, 0.35)
+    _refresh_avatar_preview()
     _save_avatar_settings()
 
 func _add_skin_button(parent: HBoxContainer, caption: String, color: Color) -> void:
@@ -721,12 +759,14 @@ func _set_avatar_skin(color: Color) -> void:
     for part in avatar_skin_parts:
         if is_instance_valid(part):
             part.material_override = _mat(color, 0.08)
+    _refresh_avatar_preview()
     _save_avatar_settings()
 
 func _toggle_avatar_hat() -> void:
     avatar_hat_style = 0 if avatar_hat_style > 0 else 1
     if avatar_hat:
         avatar_hat.visible = avatar_hat_style > 0
+    _refresh_avatar_preview()
     _save_avatar_settings()
 
 func _open_face_picker() -> void:
@@ -746,6 +786,7 @@ func _set_avatar_face(path: String) -> void:
     material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
     avatar_face.material_override = material
+    _refresh_avatar_preview()
     ui_status.text = "фото лица применено только к твоему персонажу"
     _save_avatar_settings()
 
@@ -788,6 +829,7 @@ func _load_avatar_settings() -> void:
             material.albedo_texture = ImageTexture.create_from_image(photo)
             material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
             material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    _refresh_avatar_preview()
 
 func _touch_jump(pressed: bool) -> void:
     if pressed:
