@@ -209,6 +209,11 @@ func _build_ui() -> void:
     demote_btn.pressed.connect(_demote_target)
     demote_btn.hide()
     controls.add_child(demote_btn)
+    var kick_btn := Button.new()
+    kick_btn.text = "исключить игрока из комнаты"
+    kick_btn.pressed.connect(_kick_target)
+    kick_btn.hide()
+    controls.add_child(kick_btn)
     var demote_btn := Button.new()
     demote_btn.text = "снять права администратора"
     demote_btn.pressed.connect(_demote_target)
@@ -263,11 +268,15 @@ func _login() -> void:
     started = true
     login_panel.hide()
     role_label.text = "ИГРОК: %s  ·  РОЛЬ: %s" % [accounts.current_name, accounts.current_role]
-    role_button.visible = accounts.current_role == "Владелец"
-    target_input.visible = accounts.current_role == "Владелец"
+    var is_owner := accounts.current_role == "Владелец"
+    var is_staff := accounts.current_role in ["Владелец", "Администратор"]
+    role_button.visible = is_owner
+    target_input.visible = is_staff
     for child in role_button.get_parent().get_children():
         if child is Button and child.text == "снять права администратора":
-            child.visible = accounts.current_role == "Владелец"
+            child.visible = is_owner
+        if child is Button and child.text == "исключить игрока из комнаты":
+            child.visible = is_staff
     ui_status.text = "профиль сохранён локально · %s" % accounts.current_name
 
 func _host_room() -> void:
@@ -408,6 +417,57 @@ func _promote_target() -> void:
             ui_status.text = "%s назначен администратором комнаты" % nickname
             return
     ui_status.text = "игрок с таким ником не найден"
+
+func _kick_target() -> void:
+    if accounts.current_role not in ["Владелец", "Администратор"]:
+        return
+    var nickname := target_input.text.strip_edges()
+    if nickname.is_empty():
+        ui_status.text = "введи ник игрока"
+        return
+    if multiplayer.multiplayer_peer == null or not multiplayer.is_server():
+        if multiplayer.multiplayer_peer != null:
+            rpc_id(1, "server_kick_request", nickname)
+        else:
+            ui_status.text = "сначала подключись к комнате"
+        return
+    _server_kick_by_name(nickname, accounts.current_role)
+
+@rpc("any_peer", "reliable")
+func server_kick_request(nickname: String) -> void:
+    if not multiplayer.is_server():
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    var sender_role := str(room_members.get(sender, {}).get("role", "Игрок"))
+    if sender_role not in ["Владелец", "Администратор"]:
+        return
+    _server_kick_by_name(nickname, sender_role)
+
+func _server_kick_by_name(nickname: String, actor_role: String) -> void:
+    for peer_id in room_members:
+        if str(room_members[peer_id].get("nickname", "")) != nickname:
+            continue
+        var target_role := str(room_members[peer_id].get("role", "Игрок"))
+        if int(peer_id) == 1 or target_role == "Владелец":
+            ui_status.text = "владельца нельзя исключить"
+            return
+        if target_role == "Администратор" and actor_role != "Владелец":
+            ui_status.text = "администратор может исключать только игроков"
+            return
+        rpc_id(int(peer_id), "client_kicked")
+        room_members.erase(peer_id)
+        if remote_players.has(peer_id):
+            remote_players[peer_id].queue_free()
+            remote_players.erase(peer_id)
+        rpc("client_roster", room_members)
+        ui_status.text = "%s исключён из комнаты" % nickname
+        return
+    ui_status.text = "игрок не найден"
+
+@rpc("authority", "reliable")
+func client_kicked() -> void:
+    multiplayer.multiplayer_peer = null
+    ui_status.text = "тебя исключили из комнаты администратором"
 
 func _demote_target() -> void:
     if accounts.current_role != "Владелец":
