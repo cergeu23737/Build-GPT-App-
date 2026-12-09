@@ -50,9 +50,8 @@ Clients on the same Wi-Fi/LAN can connect using the host's local IP. The protoco
 ## Controls
 
 - WASD: move
-- Mouse: look around
 - Space: jump
-- Escape: release mouse / quit
+- Escape: quit
 
 ## Project structure
 
