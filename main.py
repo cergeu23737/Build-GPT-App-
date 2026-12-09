@@ -16,9 +16,8 @@ class NexusGame(ShowBase):
         super().__init__()
         self.disableMouse()
         self.setBackgroundColor(0.035, 0.055, 0.11, 1)
-        self.nickname = create_or_load_profile(
-            input("Choose a local NEXUS nickname: ") or "Player"
-        )
+        # A default local profile keeps both windowed builds and source runs non-blocking.
+        self.nickname = create_or_load_profile("Player")
         self.keys = {key: False for key in ("w", "a", "s", "d")}
         self.accept("w", self.set_key, ["w", True])
         self.accept("w-up", self.set_key, ["w", False])
