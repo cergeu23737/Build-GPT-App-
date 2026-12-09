@@ -66,7 +66,7 @@ func _build_world() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-52, -28, 0)
     sun.light_energy = 1.4
-    sun.shadow_enabled = true
+    sun.shadow_enabled = false
     add_child(sun)
 
     _platform("Старт", Vector3(0, -0.45, 0), Vector3(8, 0.8, 8), Color("#203b60"))
@@ -579,7 +579,7 @@ func _physics_process(delta: float) -> void:
         for collision_index in range(player.get_slide_collision_count()):
             var floor_collision := player.get_slide_collision(collision_index)
             var floor_node = floor_collision.get_collider()
-            if floor_collision.get_normal().y < 0.65 or not floor_node is StaticBody3D:
+            if floor_collision.get_normal().y < 0.65 or not (floor_node is StaticBody3D):
                 continue
             if floor_node.name.contains("Чекпоинт"):
                 checkpoint = player.global_position + Vector3(0, 0.15, 0)
