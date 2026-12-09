@@ -1,6 +1,6 @@
 extends Node3D
 
-# NEXUS native runtime 0.3.0
+# NEXUS native runtime 4.0.0
 
 const ACCOUNTS_SCRIPT = preload("res://scripts/accounts.gd")
 const PORT := 24560
@@ -471,7 +471,7 @@ func _build_hub() -> void:
     menu.add_child(rooms)
 
     var footer := Label.new()
-    footer.text = "NEXUS 0.2 · локальный профиль"
+    footer.text = "NEXUS 4.0.0 · локальный профиль"
     footer.position = Vector2(28, 0)
     footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
     footer.position = Vector2(28, -34)
