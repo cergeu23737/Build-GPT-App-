@@ -44,6 +44,10 @@ var save_map_button: Button
 var hub_layer: CanvasLayer
 var hub_screen: Control
 var avatar_screen: Control
+var worlds_screen: Control
+var world_list: VBoxContainer
+var world_name_input: LineEdit
+var world_library: Dictionary = {}
 var face_picker: FileDialog
 var avatar_torso: MeshInstance3D
 var avatar_head: MeshInstance3D
@@ -52,6 +56,7 @@ var avatar_color := Color("#62e5ff")
 var editor_mode := false
 var placed_blocks: Array[Dictionary] = []
 const MAP_SAVE_PATH := "user://nexus_map.json"
+const WORLD_LIBRARY_PATH := "user://nexus_worlds.json"
 
 func _ready() -> void:
     _build_world()
@@ -59,6 +64,7 @@ func _ready() -> void:
     _build_ui()
     _build_hub()
     _load_avatar_settings()
+    _load_world_library()
     multiplayer.peer_connected.connect(_peer_connected)
     multiplayer.connected_to_server.connect(_connected_to_server)
     multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -383,8 +389,14 @@ func _build_hub() -> void:
     var games := Button.new()
     games.text = "МИРЫ И РЕЖИМЫ"
     games.custom_minimum_size = Vector2(290, 48)
-    games.disabled = true
+    games.pressed.connect(_show_worlds)
     menu.add_child(games)
+
+    var create_world := Button.new()
+    create_world.text = "СОЗДАТЬ СВОЙ МИР"
+    create_world.custom_minimum_size = Vector2(290, 48)
+    create_world.pressed.connect(_show_worlds)
+    menu.add_child(create_world)
 
     var rooms := Button.new()
     rooms.text = "КОМНАТЫ И СЕТЕВАЯ ИГРА"
@@ -445,12 +457,143 @@ func _build_hub() -> void:
     )
     avatar_screen.add_child(back)
 
+    worlds_screen = Control.new()
+    worlds_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    worlds_screen.hide()
+    hub_layer.add_child(worlds_screen)
+    var worlds_bg := ColorRect.new()
+    worlds_bg.color = Color("#0b1727")
+    worlds_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    worlds_screen.add_child(worlds_bg)
+    var worlds_title := Label.new()
+    worlds_title.text = "МИРЫ NEXUS"
+    worlds_title.position = Vector2(24, 20)
+    worlds_title.add_theme_font_size_override("font_size", 28)
+    worlds_screen.add_child(worlds_title)
+    var worlds_hint := Label.new()
+    worlds_hint.text = "выбери готовую карту или создай собственную"
+    worlds_hint.position = Vector2(26, 60)
+    worlds_screen.add_child(worlds_hint)
+    world_name_input = LineEdit.new()
+    world_name_input.placeholder_text = "название твоего мира"
+    world_name_input.position = Vector2(24, 104)
+    world_name_input.custom_minimum_size = Vector2(280, 44)
+    worlds_screen.add_child(world_name_input)
+    var create_world_btn := Button.new()
+    create_world_btn.text = "+ СОЗДАТЬ И РЕДАКТИРОВАТЬ"
+    create_world_btn.position = Vector2(24, 158)
+    create_world_btn.custom_minimum_size = Vector2(280, 48)
+    create_world_btn.pressed.connect(_create_world_from_hub)
+    worlds_screen.add_child(create_world_btn)
+    var worlds_scroll := ScrollContainer.new()
+    worlds_scroll.position = Vector2(24, 222)
+    worlds_scroll.size = Vector2(310, 350)
+    worlds_screen.add_child(worlds_scroll)
+    world_list = VBoxContainer.new()
+    world_list.custom_minimum_size = Vector2(285, 0)
+    world_list.add_theme_constant_override("separation", 8)
+    worlds_scroll.add_child(world_list)
+    var worlds_back := Button.new()
+    worlds_back.text = "← НАЗАД"
+    worlds_back.position = Vector2(24, 590)
+    worlds_back.custom_minimum_size = Vector2(140, 44)
+    worlds_back.pressed.connect(func():
+        worlds_screen.hide()
+        hub_screen.show()
+    )
+    worlds_screen.add_child(worlds_back)
+    _refresh_world_list()
+
     face_picker = FileDialog.new()
     face_picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
     face_picker.access = FileDialog.ACCESS_FILESYSTEM
     face_picker.filters = PackedStringArray(["*.png, *.jpg, *.jpeg ; изображения"])
     face_picker.file_selected.connect(_set_avatar_face)
     avatar_screen.add_child(face_picker)
+
+func _load_world_library() -> void:
+    if not FileAccess.file_exists(WORLD_LIBRARY_PATH):
+        return
+    var file := FileAccess.open(WORLD_LIBRARY_PATH, FileAccess.READ)
+    if file == null:
+        return
+    var parsed = JSON.parse_string(file.get_as_text())
+    if parsed is Dictionary:
+        world_library = parsed
+    _refresh_world_list()
+
+func _save_world_library() -> void:
+    var file := FileAccess.open(WORLD_LIBRARY_PATH, FileAccess.WRITE)
+    if file:
+        file.store_string(JSON.stringify(world_library, "\t"))
+
+func _refresh_world_list() -> void:
+    if world_list == null:
+        return
+    for child in world_list.get_children():
+        child.queue_free()
+    var built_in := Button.new()
+    built_in.text = "▶  NEXUS OBBY · стандартная карта"
+    built_in.custom_minimum_size = Vector2(280, 48)
+    built_in.pressed.connect(_start_game)
+    world_list.add_child(built_in)
+    for key in world_library.keys():
+        var world_name := str(key)
+        var world_button := Button.new()
+        world_button.text = "МИР · " + world_name
+        world_button.custom_minimum_size = Vector2(280, 48)
+        world_button.pressed.connect(func(): _open_saved_world(world_name))
+        world_list.add_child(world_button)
+
+func _show_worlds() -> void:
+    hub_screen.hide()
+    avatar_screen.hide()
+    worlds_screen.show()
+    _refresh_world_list()
+
+func _create_world_from_hub() -> void:
+    var world_name := world_name_input.text.strip_edges()
+    if world_name.is_empty():
+        world_name = "Мой мир"
+    world_name_input.text = world_name
+    _clear_custom_blocks()
+    world_library[world_name] = []
+    _save_world_library()
+    worlds_screen.hide()
+    hub_screen.hide()
+    game_ui.show()
+    started = true
+    editor_mode = true
+    editor_button.show()
+    editor_button.text = "закрыть редактор карт"
+    add_block_button.show()
+    save_map_button.show()
+    ui_status.text = "создан мир «%s» · добавляй платформы" % world_name
+
+func _open_saved_world(world_name: String) -> void:
+    _clear_custom_blocks()
+    var entries = world_library.get(world_name, [])
+    if entries is Array:
+        for entry in entries:
+            if entry is Dictionary:
+                var position := Vector3(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)), float(entry.get("z", 0.0)))
+                placed_blocks.append({"x": position.x, "y": position.y, "z": position.z})
+                _platform("Моя платформа %d" % placed_blocks.size(), position, Vector3(2, 0.45, 2), Color("#6f9cff"))
+    worlds_screen.hide()
+    hub_screen.hide()
+    game_ui.show()
+    started = true
+    editor_mode = false
+    add_block_button.hide()
+    ui_status.text = "открыт мир «%s»" % world_name
+
+func _clear_custom_blocks() -> void:
+    for item in platforms.duplicate():
+        var body: StaticBody3D = item.node
+        if is_instance_valid(body) and body.name.begins_with("Моя платформа"):
+            body.queue_free()
+            platforms.erase(item)
+    placed_blocks.clear()
 
 func _refresh_hub_profile() -> void:
     var profile := hub_screen.find_child("HubProfile", true, false) as Label
@@ -639,12 +782,40 @@ func _connected_to_server() -> void:
 func _ensure_remote_avatar(peer_id: int) -> void:
     if remote_players.has(peer_id):
         return
-    var avatar := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.34
-    capsule.height = 1.45
-    avatar.mesh = capsule
-    avatar.material_override = _mat(Color("#ffcf70"), 0.35)
+    var avatar := Node3D.new()
+    avatar.name = "RemoteAvatar_%d" % peer_id
+    var torso := MeshInstance3D.new()
+    var torso_mesh := BoxMesh.new()
+    torso_mesh.size = Vector3(0.78, 0.92, 0.38)
+    torso.mesh = torso_mesh
+    torso.position.y = 0.88
+    torso.material_override = _mat(Color("#ffcf70"), 0.2)
+    avatar.add_child(torso)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.29
+    head_mesh.height = 0.58
+    head.mesh = head_mesh
+    head.position.y = 1.58
+    head.material_override = _mat(Color("#e6b995"), 0.05)
+    avatar.add_child(head)
+    for side in [-1.0, 1.0]:
+        var leg := MeshInstance3D.new()
+        var leg_mesh := CapsuleMesh.new()
+        leg_mesh.radius = 0.13
+        leg_mesh.height = 0.72
+        leg.mesh = leg_mesh
+        leg.position = Vector3(side * 0.2, 0.27, 0)
+        leg.material_override = _mat(Color("#263b59"), 0.05)
+        avatar.add_child(leg)
+        var arm := MeshInstance3D.new()
+        var arm_mesh := CapsuleMesh.new()
+        arm_mesh.radius = 0.105
+        arm_mesh.height = 0.72
+        arm.mesh = arm_mesh
+        arm.position = Vector3(side * 0.49, 0.9, 0)
+        arm.material_override = _mat(Color("#e6b995"), 0.05)
+        avatar.add_child(arm)
     avatar.position = Vector3(0, 1, 0)
     add_child(avatar)
     remote_players[peer_id] = avatar
@@ -860,7 +1031,13 @@ func _save_custom_blocks() -> void:
         ui_status.text = "не удалось сохранить карту"
         return
     file.store_string(JSON.stringify(placed_blocks, "\t"))
-    ui_status.text = "карта сохранена на этом устройстве · блоков: %d" % placed_blocks.size()
+    var world_name := world_name_input.text.strip_edges()
+    if world_name.is_empty():
+        world_name = "Моя карта"
+    world_library[world_name] = placed_blocks.duplicate(true)
+    _save_world_library()
+    _refresh_world_list()
+    ui_status.text = "мир «%s» сохранён в локальной библиотеке · блоков: %d" % [world_name, placed_blocks.size()]
 
 func _load_custom_blocks() -> void:
     if not FileAccess.file_exists(MAP_SAVE_PATH):
